@@ -122,6 +122,9 @@
   .sitebanner .sbl{min-width:0}
   .sitebanner .sbu{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .sitebanner + .sitebanner{margin-top:9px}
+  .sitebanner .sblog{margin-left:auto;padding:4px 10px;border-radius:7px;border:1px solid var(--line2);background:transparent;color:var(--dim);font-family:inherit;font-size:12px;font-weight:600;line-height:1;cursor:pointer}
+  .sitebanner .sblog:hover{color:var(--pc);border-color:var(--pc)}
+  .sitebanner .sblog + .sbcta{margin-left:0}
   .sitebanner.dim{opacity:.62}
   .sitebanner.dim .sbdot{background:var(--faint);box-shadow:none}
   .sitebanner .sbstate{font-size:10.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;
@@ -295,6 +298,7 @@ function siteBanner(){
         <div class="sbt">${s.name||(P.name+' site')} ${state}</div>
         <div class="sbu">${s.label||s.url}</div>
       </div></div>
+      ${s.dev?`<button class="sblog" title="What its dev server printed" onclick="event.stopPropagation();openSiteLog(${i})">Log</button>`:''}
       <div class="sbcta">${s.cta||'Open site'} ↗</div></div>`;
   }).join('');
 }
@@ -364,9 +368,20 @@ async function openSite(i){
     const list = P.sites && P.sites.length ? P.sites : (P.site ? [P.site] : []);
     const s = list[i||0]; if(!s) return;
     let url=s.url;
-    if(s.dev){ toast('starting the site…'); const j=await api(`/api/projects/${PID}/site/start/${i||0}`,{method:'POST'}); url=j.url||url; }
+    // The gateway answers once the dev server takes connections; a tab opened
+    // sooner stays blank. If it never comes up, show its log instead.
+    if(s.dev){ toast('starting the site…');
+      try{ const j=await api(`/api/projects/${PID}/site/start/${i||0}`,{method:'POST'}); url=j.url||url; }
+      catch(e){ toast(e.message); return openSiteLog(i); } }
     if(invoke){ try{ await invoke('open_tool',{id:'site:'+PID+':'+(i||0),name:s.name||(P.name+' site'),url}); }catch(e){ toast('open failed'); } } else window.open(url,'_blank'); }
   catch(e){ toast(e.message); }
+}
+function openSiteLog(i){
+  const list = P.sites && P.sites.length ? P.sites : (P.site ? [P.site] : []);
+  const s = list[i||0]; if(!s) return;
+  const url=location.origin+'/server-panel.html?p='+encodeURIComponent(PID)+'&site='+(i||0);
+  if(invoke){ try{ invoke('open_tool',{id:'sitelog:'+PID+':'+(i||0),name:(s.name||P.name+' site')+' · log',url}); }catch(e){ toast('open failed'); } }
+  else window.open(url,'_blank');
 }
 async function generate(){
   try{ toast('building… (check the jar in a moment)'); await api(`/api/projects/${PID}/build`,{method:'POST'}); setTimeout(load,3000); }
@@ -381,8 +396,10 @@ async function openTool(id){
   const t=TOOLS.find(x=>x.id===id); if(!t) return;
   if(!t.url){ try{await api(`/api/tools/${id}/start`,{method:'POST'});toast('started');setTimeout(load,600);}catch(e){toast(e.message);} return; }
   if(t.status!=='running'&&t.status!=='external'){
-    try{ await api(`/api/tools/${id}/start`,{method:'POST'}); await new Promise(r=>setTimeout(r,1000)); }catch(e){ return toast('start failed: '+e.message); }
+    try{ await api(`/api/tools/${id}/start`,{method:'POST'}); }catch(e){ return toast('start failed: '+e.message); }
   }
+  // open only once its page answers: a tab opened sooner stays blank
+  if(t.status!=='external'){ toast('starting '+t.name+'…'); try{ await api(`/api/tools/${id}/ready`); }catch(e){ setTimeout(load,500); return toast(e.message); } }
   if(invoke){ try{ await invoke('open_tool',{id:t.id,name:t.name,url:t.url}); }catch(e){ toast('open failed: '+e); } }
   else window.open(t.url,'_blank');
   setTimeout(load,500);

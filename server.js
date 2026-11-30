@@ -332,6 +332,46 @@ async function waitFree(port) {
 }
 const waitPortFree = m => waitFree(toolPort(m, toolConfig(m))); // a tool's port
 
+// A tab opened on a dev server that is not listening yet stays blank: the
+// webview's first load is refused, its reload reloads the failed page, and
+// opening the entry again only focuses that tab (2026-11-30: Modplex Studio's
+// Vite answers about 2 s after its spawn; Deck opened the tab within ms). So a
+// site or tool is opened only once its port takes a connection, on IPv4 or
+// IPv6 ("localhost" can be either). Waiting stops early when the process Deck
+// started for it has exited, with the end of its log to say why.
+const READY_MS = Number(process.env.DECK_READY_MS) || 120000;
+const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+function portOfUrl(url) {
+  try {
+    const u = new URL(url);
+    if (!LOOPBACK.has(u.hostname)) return null; // not ours to wait for
+    return Number(u.port) || (u.protocol === 'https:' ? 443 : 80);
+  } catch { return null; }
+}
+function probeHost(port, host) {
+  return new Promise(resolve => {
+    const s = net.connect({ port, host });
+    const done = v => { s.destroy(); resolve(v); };
+    s.setTimeout(400, () => done(false));
+    s.on('connect', () => done(true));
+    s.on('error', () => done(false));
+  });
+}
+async function waitReady(port, key, ms = READY_MS) {
+  if (!port) return { ok: true };
+  const end = Date.now() + ms;
+  for (;;) {
+    if (await probeHost(port, '127.0.0.1') || await probeHost(port, '::1')) return { ok: true };
+    const p = key && procs[key];
+    if (p && !alive(p))
+      return { ok: false, error: `exited before it answered on port ${port}`, logs: p.logs.slice(-15) };
+    if (Date.now() > end)
+      return { ok: false, error: `nothing answered on port ${port} after ${Math.round(ms / 1000)} s`, logs: p ? p.logs.slice(-15) : [] };
+    await new Promise(r => setTimeout(r, 200));
+  }
+}
+const siteList = p => (p.sites && p.sites.length) ? p.sites : (p.site ? [p.site] : []);
+
 async function statusOf(id, m) {
   const cfg = toolConfig(m);
   const p = procs[id];
@@ -670,6 +710,12 @@ async function handle(req, res) {
       }
       if (req.method === 'GET' && action === 'logs')
         return json(res, 200, { logs: (procs[id] && procs[id].logs) || [] });
+      // answers once the tool's page can be opened (waitReady)
+      if (req.method === 'GET' && action === 'ready') {
+        const cfg = toolConfig(m);
+        const ready = await waitReady(toolPort(m, cfg) || portOfUrl(toolUrl(m, cfg)), id);
+        return ready.ok ? json(res, 200, { ok: true }) : json(res, 504, { error: `${m.name || id} ${ready.error}`, logs: ready.logs });
+      }
       if (req.method === 'POST' && action === 'console') {
         // Send a command to the process's console via stdin (MC servers read stdin in nogui).
         // Only works for processes the Deck spawned; "running outside the Deck" has no pipe.
@@ -806,15 +852,26 @@ async function handle(req, res) {
         if (alive(procs[key])) return json(res, 200, { ok: true, already: true });
         return json(res, 200, { ok: true, pid: spawnRaw(key, spec.cmd, spec.cwd) });
       }
-      // start the project's site dev server, return the url to open in a tab
+      // start the project's site dev server, answer with the url to open in a
+      // tab once it takes connections (waitReady says why a tab must not open
+      // sooner)
       if (parts[3] === 'site' && parts[4] === 'start' && req.method === 'POST') {
         // `sites[i]` when the project has several, `site` when it has one.
-        const list = (p.sites && p.sites.length) ? p.sites : (p.site ? [p.site] : []);
         const i = Number(parts[5] || 0) || 0;
-        const s = list[i]; if (!s || !s.dev) return json(res, 400, { error: 'no site dev configured' });
+        const s = siteList(p)[i]; if (!s || !s.dev) return json(res, 400, { error: 'no site dev configured' });
         const key = `proj:${p.id}:site:${i}`;
         if (!alive(procs[key]) && !(s.dev.port && await probePort(s.dev.port))) spawnRaw(key, s.dev.cmd, s.dev.cwd);
+        const ready = await waitReady(s.dev.port, key);
+        if (!ready.ok) return json(res, 504, { error: `${s.name || 'the site'} ${ready.error}`, logs: ready.logs });
         return json(res, 200, { ok: true, url: `http://localhost:${s.dev.port}` });
+      }
+      // a site's dev server log: Deck started it, so Deck can show what it said
+      if (parts[3] === 'site' && parts[4] === 'logs' && req.method === 'GET') {
+        const i = Number(parts[5] || 0) || 0;
+        const s = siteList(p)[i]; if (!s || !s.dev) return json(res, 404, { error: 'no site dev configured' });
+        const pr = procs[`proj:${p.id}:site:${i}`];
+        return json(res, 200, { name: s.name || null, port: s.dev.port || null, cmd: s.dev.cmd,
+          logs: (pr && pr.logs) || [], startedAt: (pr && pr.startedAt) || null, running: !!alive(pr) });
       }
       // ship a delivery: build-fresh → stage the jar → tag → log to the Client Deliveries Log
       if (parts[3] === 'deliver' && req.method === 'POST') {
