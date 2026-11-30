@@ -266,7 +266,9 @@ function openCard(id){ const p=projects.find(x=>x.id===id); if(!p) return; const
 async function openToolById(id){
   const t=toolsList.find(x=>x.id===id); if(!t) return;
   if(!t.url){ try{ await api('/api/tools/'+id+'/start',{method:'POST'}); toast('started '+t.name); }catch(e){ toast(e.message); } return; }
-  if(t.status!=='running'&&t.status!=='external'){ try{ await api('/api/tools/'+id+'/start',{method:'POST'}); await new Promise(r=>setTimeout(r,900)); }catch(e){ return toast('start failed'); } }
+  if(t.status!=='running'&&t.status!=='external'){ try{ await api('/api/tools/'+id+'/start',{method:'POST'}); }catch(e){ return toast('start failed'); } }
+  // open only once its page answers: a tab opened sooner stays blank
+  if(t.status!=='external'){ toast('starting '+t.name+'…'); try{ await api('/api/tools/'+id+'/ready'); }catch(e){ return toast(e.message); } }
   if(invoke){ try{ await invoke('open_tool',{id:t.id,name:t.name,url:t.url}); }catch(e){ toast('open failed'); } } else window.open(t.url,'_blank');
 }
 

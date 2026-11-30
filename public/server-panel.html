@@ -61,6 +61,10 @@
 const $=(s)=>document.querySelector(s);
 const q=new URLSearchParams(location.search);
 const PID=q.get('p'), SID=q.get('s');
+// `site=<i>`: a project site's dev server, read only. Deck starts it when the
+// site is opened and has no Stop or console for it, so the panel shows its log.
+const SITE=q.get('site');
+if(SITE!==null) document.querySelector('.cmdrow').style.display='none';
 let running=false, startedAt=null, spec=null;
 async function api(u,o){const r=await fetch(u,o);const j=await r.json();if(!r.ok)throw new Error(j.error||'failed');return j}
 function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>el.classList.remove('show'),2400)}
@@ -69,13 +73,15 @@ const fmtUp=ms=>{const s=Math.floor((Date.now()-ms)/1000);const h=Math.floor(s/3
 
 async function meta(){
   try{ const {project}=await api('/api/projects/'+PID);
-    spec=(project.servers||[]).find(s=>s.id===SID);
+    if(SITE!==null){ const list=project.sites&&project.sites.length?project.sites:(project.site?[project.site]:[]);
+      const s=list[+SITE]||{}; spec={label:(s.name||project.name+' site')+' · log',cmd:s.dev&&s.dev.cmd,port:s.dev&&s.dev.port}; }
+    else spec=(project.servers||[]).find(s=>s.id===SID);
     if(project.iconSvg) $('#picon').innerHTML=project.iconSvg;
     if(spec){ $('#sname').textContent=(spec.label||SID); $('#ssub').textContent=`${project.name} · ${spec.cmd?spec.cmd.join(' '):spec.toolId||''}${spec.port?' · :'+spec.port:''}`; }
   }catch{}
 }
 function renderCtl(){
-  $('#ctl').innerHTML = running
+  $('#ctl').innerHTML = SITE!==null ? '' : running
     ? `<button class="g" onclick="act('restart')">Restart</button><button class="stop" onclick="act('stop')">Stop</button>`
     : `<button class="start" onclick="act('start')">▶ Start</button>`;
   $('#state').className='state '+(running?'on':'off');
@@ -96,10 +102,10 @@ async function sendCmd(){
   catch(e){ toast(e.message); }
 }
 async function poll(){
-  try{ const j=await api(`/api/projects/${PID}/servers/${SID}/logs`);
+  try{ const j=await api(SITE!==null?`/api/projects/${PID}/site/logs/${SITE}`:`/api/projects/${PID}/servers/${SID}/logs`);
     running=!!j.running; startedAt=j.startedAt||null;
     const el=$('#console'); const atBottom=el.scrollTop+el.clientHeight>=el.scrollHeight-30;
-    el.innerHTML=(j.logs||[]).map(l=>{ const c=/^>/.test(l)?'in':/WARN|warn/.test(l)?'warnln':/ERROR|Error|Exception|error/.test(l)?'errln':''; return `<span class="${c}">${esc(l)}</span>`; }).join('\n')||'(no output — start the server)';
+    el.innerHTML=(j.logs||[]).map(l=>{ const c=/^>/.test(l)?'in':/WARN|warn/.test(l)?'warnln':/ERROR|Error|Exception|error/.test(l)?'errln':''; return `<span class="${c}">${esc(l)}</span>`; }).join('\n')||(SITE!==null?'(no output: Deck has not started this site since it opened)':'(no output: start the server)');
     if(atBottom)el.scrollTop=el.scrollHeight;
     renderCtl();
   }catch(e){}
