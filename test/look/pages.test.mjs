@@ -241,3 +241,36 @@ describe('the project page', { skip }, () => {
     assert.equal(await label('solo'), 'Open Solo tool', 'a one-tool project opens its tool');
   });
 });
+
+describe("Deck's other pages beside the rail", { skip }, () => {
+  test("the Vault page's link to Apps opens Apps beside the rail", async () => {
+    const gw = await gateway(owner);
+    const fs = await import('node:fs'), path = await import('node:path');
+    fs.mkdirSync(path.join(gw.home, 'vault', 'Daily'), { recursive: true }); // a vault Deck can read (DECK_VAULT)
+    const p = await browser.page(`${gw.origin}/#/vault`, { width: 1280, height: 774, init: [FAKE_SHELL] });
+    try {
+      await p.until(`(() => { const d = document.getElementById('frame').contentDocument; return d && d.querySelector('[data-apps]'); })()`, 15000);
+      await p.evaluate(`document.getElementById('frame').contentDocument.querySelector('[data-apps]').click()`);
+      await p.until(`document.getElementById('frame').getAttribute('src') === '/apps.html'`);
+      assert.equal(await p.evaluate('location.hash'), '#/apps');
+      assert.deepEqual(await p.evaluate(`window.__shell.calls.filter(c => c[0] === 'open_tool')`), []);
+      assert.deepEqual(p.errors, []);
+    } finally { await p.close(); }
+  });
+
+  test('every page loads beside the rail without a script error', async () => {
+    const gw = await gateway(owner, { projects: [{ id: 'demo', name: 'Demo', repos: [] }] });
+    for (const r of ['reviews', 'apps', 'modlab', 'ci', 'claude', 'vault', 'p/demo']) {
+      const p = await browser.page(`${gw.origin}/#/${r}`, { width: 1280, height: 774, init: [FAKE_SHELL] });
+      try {
+        await p.until(`(() => { const d = document.getElementById('frame').contentDocument; return d && d.readyState === 'complete' && d.querySelector('h1'); })()`, 15000);
+        await sleep(900);
+        assert.deepEqual(p.errors, [], r);
+        // Pages catch their own failures and print the message: none may show one.
+        const text = await p.evaluate(`document.getElementById('frame').contentDocument.body.innerText`);
+        assert.doesNotMatch(text, /TypeError|ReferenceError|Cannot read propert|is not defined|is not a function/, `${r} shows a script failure`);
+        assert.equal(await p.evaluate(`document.getElementById('frame').contentDocument.documentElement.classList.contains('embedded')`), true, `${r} knows it is beside the rail`);
+      } finally { await p.close(); }
+    }
+  });
+});

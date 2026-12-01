@@ -1,45 +1,70 @@
 <!doctype html><meta charset="utf-8"><title>Server</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/deck.css">
 <style>
-  :root{color-scheme:dark;--bg:#0a0d12;--surface:#12171f;--surface3:#1b2430;
-    --line:#212b38;--line2:#2c3a4b;--text:#e8eef4;--dim:#8b98a7;--faint:#5f6b78;
-    --live:#34d399;--ext:#fbbf24;--danger:#f87171;--pc:#6d8bff}
-  *{box-sizing:border-box}
-  html,body{height:100%;margin:0}
-  body{font:14px/1.5 -apple-system,system-ui,sans-serif;color:var(--text);background:var(--bg);
-    -webkit-font-smoothing:antialiased;display:flex;flex-direction:column;height:100vh}
-  .top{display:flex;align-items:center;gap:14px;padding:16px 22px;border-bottom:1px solid var(--line);background:#0d1117}
-  .picon{width:40px;height:40px;flex:none;border:1px solid var(--line2);overflow:hidden}
-  .picon svg{width:100%;height:100%;display:block}
-  .tt h1{font-size:17px;font-weight:680;margin:0;display:flex;align-items:center;gap:10px}
-  .tt .sub{color:var(--faint);font-size:12px;margin:2px 0 0;font-family:ui-monospace,Menlo,monospace}
-  .state{display:inline-flex;align-items:center;gap:7px;font-size:11px;font-weight:700;letter-spacing:.06em;
-    text-transform:uppercase;padding:4px 11px;border:1px solid var(--line2);color:var(--faint)}
-  .state.on{color:var(--live);border-color:#1f6f52}.state.on .d{background:var(--live);box-shadow:0 0 7px #34d39988}
-  .state.off .d{background:var(--faint)}.state .d{width:7px;height:7px;border-radius:50%;background:var(--faint)}
-  .spacer{flex:1}
-  .ctl{display:flex;gap:8px}
-  button{border:0;padding:9px 16px;font:600 12.5px inherit;cursor:pointer;background:var(--surface3);color:var(--text);transition:.14s}
-  button:hover{background:#242f3d}button:disabled{opacity:.4;cursor:default}
-  button.start{background:var(--live);color:#04140b}button.start:hover{filter:brightness(1.08)}
-  button.stop{background:#2c1c1e;color:#f2a9a9}button.stop:hover{background:#3a2224}
-  button.g{background:transparent;border:1px solid var(--line2);color:var(--dim)}button.g:hover{color:var(--text);border-color:var(--faint)}
-  .stats{display:flex;gap:10px;padding:12px 22px;border-bottom:1px solid var(--line);flex-wrap:wrap}
-  .stat{background:var(--surface);border:1px solid var(--line);padding:9px 14px;min-width:120px}
-  .stat .k{font-size:9.5px;text-transform:uppercase;letter-spacing:.1em;color:var(--faint)}
-  .stat .v{font-size:15px;font-weight:640;font-variant-numeric:tabular-nums;margin-top:3px}
-  .console{flex:1;overflow:auto;background:#06090d;margin:0;padding:14px 22px;
-    font:12px/1.6 ui-monospace,"SF Mono",Menlo,monospace;color:#9fb0c0;white-space:pre-wrap;word-break:break-word}
-  .console .in{color:#7fe9bb}.console .warnln{color:#e6c65a}.console .errln{color:#f2a9a9}
-  .cmdrow{display:flex;gap:0;border-top:1px solid var(--line);background:#0d1117}
-  .cmdrow .pfx{padding:0 6px 0 22px;display:grid;place-items:center;color:var(--live);font-family:ui-monospace,monospace}
-  .cmdrow input{flex:1;background:transparent;border:0;color:var(--text);padding:14px 12px;font:13px ui-monospace,Menlo,monospace;outline:0}
-  .cmdrow input:disabled{opacity:.5}
-  .cmdrow button{border-radius:0}
-  #toast{position:fixed;left:50%;bottom:70px;transform:translateX(-50%) translateY(8px);opacity:0;
-    background:var(--surface3);border:1px solid var(--line2);padding:9px 15px;font-size:13px;z-index:9;transition:.22s}
-  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
-  ::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:#1e2732;border:2px solid var(--bg)}
+  /* This page in the shared look (deck.css): only what is its own is here. */
+  .wrap { position: relative; max-width: 1240px; padding: 30px 36px 64px; }
+  h1 { font: 900 36px/1.05 var(--display); letter-spacing: -.02em; margin: 0; }
+  .sub { color: var(--muted); font-size: 14px; margin: 8px 0 24px; max-width: 860px; }
+  .lbl { display: flex; align-items: center; gap: 10px; margin: 26px 0 12px; min-height: 22px;
+    font: 400 11px/1.2 var(--pix); letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+  .lbl .tail { margin-left: auto; font: 400 12px var(--body); letter-spacing: 0; text-transform: none; color: var(--faint); }
+  .lbl .act { display: flex; gap: 6px; align-items: center; font-family: var(--body); letter-spacing: 0; text-transform: none; }
+  .lbl .tail + .act { margin-left: 8px; }
+  .lbl > .act:first-child, .lbl .act:only-of-type { margin-left: auto; }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+  button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 9px;
+    border: 1px solid var(--line2); background: var(--raised); color: var(--ink); font: 600 12.5px var(--body); cursor: pointer; white-space: nowrap;
+    transition: background .14s, border-color .14s; }
+  button:hover { background: var(--lift); border-color: var(--line3); }
+  button.primary { background: var(--teal); color: var(--teal-ink); border-color: transparent; }
+  button.primary:hover { background: var(--teal-h); }
+  button.arm { background: var(--coral-tint); border-color: var(--coral); color: var(--coral); }
+  button.danger { color: var(--coral); }
+  button[disabled], button:disabled { opacity: .38; cursor: default; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font: 400 10.5px/1.2 var(--pix); letter-spacing: .06em; text-transform: uppercase; color: var(--faint);
+    padding: 12px 14px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 10px 14px; border-bottom: 1px solid var(--line); color: var(--muted); vertical-align: middle; }
+  tbody tr:last-child td { border-bottom: 0; }
+  .empty { color: var(--faint); font-size: 13px; padding: 16px 14px; }
+  .mono, td.mono { font-family: var(--mono); font-size: 12px; }
+  /* a state in words */
+  .st, .pill { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border-radius: 999px; border: 0;
+    font: 600 11.5px var(--body); letter-spacing: 0; text-transform: none; white-space: nowrap; background: rgba(148, 180, 255, .06); color: var(--faint); }
+  .st .d { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+  .st.running .d, .st.queued .d { background: transparent; border: 1.5px solid currentColor; border-right-color: transparent; width: 8px; height: 8px; animation: turn .9s linear infinite; }
+  @keyframes pulse { 50% { opacity: .3; } }
+  html, body { height: 100%; margin: 0; }
+  body { display: flex; flex-direction: column; height: 100vh; }
+  .top { display: flex; align-items: center; gap: 14px; padding: 16px 22px; border-bottom: 1px solid var(--line); background: var(--surface); }
+  .picon { width: 40px; height: 40px; flex: none; border-radius: 10px; overflow: hidden; }
+  .picon svg { width: 100%; height: 100%; display: block; }
+  .tt { min-width: 0; }
+  .tt h1 { font: 700 18px/1.15 var(--display); letter-spacing: -.01em; margin: 0; }
+  .tt .sub { color: var(--faint); font: 12px var(--mono); margin: 5px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .state { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px; font: 600 12px var(--body); background: rgba(148, 180, 255, .06); color: var(--faint); flex: none; }
+  .state .d { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .state.on { background: var(--teal-tint); color: var(--teal); }
+  .state.on .d { box-shadow: 0 0 0 3px rgba(45, 212, 191, .14); }
+  .spacer { flex: 1; }
+  .ctl { display: flex; gap: 8px; flex: none; }
+  button.start { background: var(--teal); color: var(--teal-ink); border-color: transparent; }
+  button.start:hover { background: var(--teal-h); }
+  button.g { background: transparent; color: var(--muted); }
+  .stats { display: flex; gap: 10px; padding: 12px 22px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .stat { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 9px 14px; min-width: 130px; }
+  .stat .k { font: 400 10px/1.2 var(--pix); letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+  .stat .v { font: 700 15px var(--display); font-variant-numeric: tabular-nums; margin-top: 6px; }
+  .console { flex: 1; overflow: auto; background: var(--deep); margin: 0; padding: 14px 22px; font: 12px/1.6 var(--mono); color: #a9b8cf; white-space: pre-wrap; word-break: break-word; }
+  .console .in { color: var(--green); } .console .warnln { color: var(--amber); } .console .errln { color: var(--coral); }
+  .cmdrow { display: flex; border-top: 1px solid var(--line); background: var(--surface); }
+  .cmdrow .pfx { padding: 0 6px 0 22px; display: grid; place-items: center; color: var(--teal); font-family: var(--mono); }
+  .cmdrow input { flex: 1; background: transparent; border: 0; border-radius: 0; height: 46px; padding: 0 12px; font: 13px var(--mono); }
+  .cmdrow input:focus { border: 0; }
+  .cmdrow input:disabled { opacity: .5; }
+  .cmdrow button { border-radius: 0; height: 46px; border: 0; border-left: 1px solid var(--line); }
+  #toast { bottom: 70px; }
 </style>
 <div id="toast"></div>
 <div class="top">
@@ -57,6 +82,7 @@
     onkeydown="if(event.key==='Enter')sendCmd()">
   <button class="g" id="sendbtn" onclick="sendCmd()" disabled>Send</button>
 </div>
+<script src="/deck.js"></script>
 <script>
 const $=(s)=>document.querySelector(s);
 const q=new URLSearchParams(location.search);
@@ -88,9 +114,9 @@ function renderCtl(){
   $('#statetxt').textContent=running?'running':'offline';
   $('#cmd').disabled=!running; $('#sendbtn').disabled=!running;
   $('#stats').innerHTML=`
-    <div class="stat"><div class="k">Status</div><div class="v" style="color:${running?'var(--live)':'var(--faint)'}">${running?'Online':'Offline'}</div></div>
-    <div class="stat"><div class="k">Uptime</div><div class="v">${running&&startedAt?fmtUp(startedAt):'—'}</div></div>
-    <div class="stat"><div class="k">Port</div><div class="v">${spec&&spec.port?spec.port:'—'}</div></div>`;
+    <div class="stat"><div class="k">Status</div><div class="v" style="color:${running?'var(--teal)':'var(--faint)'}">${running?'Online':'Offline'}</div></div>
+    <div class="stat"><div class="k">Uptime</div><div class="v">${running&&startedAt?fmtUp(startedAt):'Off'}</div></div>
+    <div class="stat"><div class="k">Port</div><div class="v">${spec&&spec.port?spec.port:'None'}</div></div>`;
 }
 async function act(a){
   try{ toast(a+'ing…'); await api(`/api/projects/${PID}/servers/${SID}/${a}`,{method:'POST'}); setTimeout(poll,700); }

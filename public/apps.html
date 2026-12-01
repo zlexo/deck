@@ -1,62 +1,74 @@
 <!doctype html><meta charset="utf-8"><title>Apps</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/deck.css">
 <style>
-  :root{color-scheme:dark;--bg:#0a0d12;--surface:#12171f;--surface3:#1b2430;--line:#212b38;--line2:#2c3a4b;
-    --text:#e8eef4;--dim:#8b98a7;--faint:#5f6b78;--accent:#6d8bff;--ok:#34d399;--warn:#fbbf24;--bad:#f87171}
-  *{box-sizing:border-box}
-  body{font:14px/1.55 -apple-system,system-ui,sans-serif;color:var(--text);margin:0;background:var(--bg);-webkit-font-smoothing:antialiased}
-  body::before{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(720px 420px at 12% -10%,#6d8bff12,transparent 70%)}
-  .wrap{position:relative;max-width:980px;margin:0 auto;padding:30px 30px 90px}
-  h1{font-size:22px;font-weight:720;letter-spacing:-.02em;margin:0 0 3px;display:flex;align-items:center;gap:11px}
-  .sub{color:var(--dim);font-size:12.5px;margin:0 0 22px}
-  .bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:18px;color:var(--dim);font-size:12.5px}
-  .bar b{color:var(--text);font-weight:640}
-  .bar .grow{flex:1}
-  .bar input{background:#080b0f;border:1px solid var(--line2);color:var(--text);padding:6px 10px;font:12.5px inherit;min-width:220px}
-  .src{display:inline-flex;align-items:center;gap:4px}
-  .src button{padding:0 6px;font-size:11px;line-height:18px}
-  code{font:11.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:#c9d6e2;background:#080b0f;border:1px solid var(--line);padding:1px 6px}
-  .banner{padding:13px 16px;margin-bottom:16px;background:linear-gradient(180deg,#2a1414,#1a1010);border:1px solid #7c2a2a;border-left:3px solid var(--bad);font-size:12.5px;color:#fca5a5}
-  .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
-  @media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}}
-  .card{background:var(--surface);border:1px solid var(--line);padding:15px 17px;display:flex;flex-direction:column;gap:9px;min-width:0}
-  .top{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
-  .nm{font-weight:660;font-size:15px}
-  .repo{font:11.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--faint);text-decoration:none}
-  .repo:hover{color:var(--dim)}
-  .desc{color:var(--dim);font-size:12.5px}
-  .pill{font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:2px 8px;border:1px solid}
-  .pill.ok{color:#86efac;border-color:#1f6f52;background:#0c1f17}
-  .pill.new{color:#fcd34d;border-color:#7a5a12;background:#1f170a}
-  .pill.dim{color:var(--dim);border-color:var(--line2);background:var(--surface3)}
-  .pill.bad{color:#fca5a5;border-color:#7c2a2a;background:#1f0f0f}
-  .why{color:#fca5a5;font-size:12px}
-  .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:2px}
-  button{border:1px solid var(--line2);background:var(--surface3);color:var(--text);padding:6px 12px;font:600 12px inherit;cursor:pointer;transition:.14s}
-  button:hover{border-color:var(--faint)}
-  button.primary{background:var(--accent);border-color:var(--accent);color:#0a0d12}
-  button.danger{color:#fca5a5}
-  button:disabled{opacity:.5;cursor:default}
-  .plan{background:#080b0f;border:1px solid var(--line);padding:9px 11px;font:11.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:#c9d6e2;white-space:pre-wrap;word-break:break-all}
-  .packs{border-top:1px solid var(--line);padding-top:9px;display:flex;flex-direction:column;gap:8px}
-  .packs .lbl{font-size:10.5px;color:var(--faint);text-transform:uppercase;letter-spacing:.1em;font-weight:640}
-  .pack{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px}
-  .pack .pt{font-weight:600}
-  .pack .grow{flex:1}
-  .empty{color:var(--faint);font-size:12.5px;padding:24px 4px;text-align:center;background:var(--surface);border:1px solid var(--line)}
-  #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(8px);opacity:0;max-width:90vw;
-    background:var(--surface3);border:1px solid var(--line2);padding:10px 16px;font-size:13px;z-index:9;transition:.22s;pointer-events:none;white-space:pre-wrap}
-  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  /* This page in the shared look (deck.css): only what is its own is here. */
+  .wrap { position: relative; max-width: 1240px; padding: 30px 36px 64px; }
+  h1 { font: 900 36px/1.05 var(--display); letter-spacing: -.02em; margin: 0; }
+  .sub { color: var(--muted); font-size: 14px; margin: 8px 0 24px; max-width: 860px; }
+  .lbl { display: flex; align-items: center; gap: 10px; margin: 26px 0 12px; min-height: 22px;
+    font: 400 11px/1.2 var(--pix); letter-spacing: .06em; text-transform: uppercase; color: var(--faint); }
+  .lbl .tail { margin-left: auto; font: 400 12px var(--body); letter-spacing: 0; text-transform: none; color: var(--faint); }
+  .lbl .act { display: flex; gap: 6px; align-items: center; font-family: var(--body); letter-spacing: 0; text-transform: none; }
+  .lbl .tail + .act { margin-left: 8px; }
+  .lbl > .act:first-child, .lbl .act:only-of-type { margin-left: auto; }
+  .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; }
+  button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 9px;
+    border: 1px solid var(--line2); background: var(--raised); color: var(--ink); font: 600 12.5px var(--body); cursor: pointer; white-space: nowrap;
+    transition: background .14s, border-color .14s; }
+  button:hover { background: var(--lift); border-color: var(--line3); }
+  button.primary { background: var(--teal); color: var(--teal-ink); border-color: transparent; }
+  button.primary:hover { background: var(--teal-h); }
+  button.arm { background: var(--coral-tint); border-color: var(--coral); color: var(--coral); }
+  button.danger { color: var(--coral); }
+  button[disabled], button:disabled { opacity: .38; cursor: default; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font: 400 10.5px/1.2 var(--pix); letter-spacing: .06em; text-transform: uppercase; color: var(--faint);
+    padding: 12px 14px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: 10px 14px; border-bottom: 1px solid var(--line); color: var(--muted); vertical-align: middle; }
+  tbody tr:last-child td { border-bottom: 0; }
+  .empty { color: var(--faint); font-size: 13px; padding: 16px 14px; }
+  .mono, td.mono { font-family: var(--mono); font-size: 12px; }
+  /* a state in words */
+  .st, .pill { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border-radius: 999px; border: 0;
+    font: 600 11.5px var(--body); letter-spacing: 0; text-transform: none; white-space: nowrap; background: rgba(148, 180, 255, .06); color: var(--faint); }
+  .st .d { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+  .st.running .d, .st.queued .d { background: transparent; border: 1.5px solid currentColor; border-right-color: transparent; width: 8px; height: 8px; animation: turn .9s linear infinite; }
+  @keyframes pulse { 50% { opacity: .3; } }
+  .bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; color: var(--muted); font-size: 13px; }
+  .bar b { color: var(--ink); font-weight: 600; } .bar .grow { flex: 1; }
+  .bar input { min-width: 240px; height: 32px; }
+  .src { display: inline-flex; align-items: center; gap: 4px; background: var(--raised); border: 1px solid var(--line); border-radius: 999px; padding: 0 4px 0 10px; height: 26px; }
+  .src button { height: 20px; padding: 0 6px; border: 0; background: transparent; color: var(--faint); font-size: 12px; }
+  .src button:hover { color: var(--coral); background: transparent; }
+  .banner { margin-bottom: 12px; background: var(--coral-tint); border-color: rgba(255, 111, 97, .35); }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  @media (max-width: 760px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+  .card { display: flex; flex-direction: column; gap: 9px; }
+  .top { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+  .nm { font: 700 15px/1.2 var(--display); letter-spacing: -.01em; }
+  .repo { font: 12px var(--mono); color: var(--faint); } .repo:hover { color: var(--muted); }
+  .desc { color: var(--muted); font-size: 13px; }
+  .pill.ok { background: var(--green-tint); color: var(--green); } .pill.new { background: var(--amber-tint); color: var(--amber); }
+  .pill.dim { color: var(--muted); } .pill.bad { background: var(--coral-tint); color: var(--coral); }
+  .why { color: var(--coral); font-size: 12.5px; }
+  .acts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
+  .plan { background: var(--deep); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; font: 12px/1.6 var(--mono); color: #c9d6ea; white-space: pre-wrap; word-break: break-all; }
+  .packs { border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .packs .lbl { margin: 0; min-height: 0; }
+  .pack { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; } .pack .pt { font-weight: 600; } .pack .grow { flex: 1; }
+  .empty { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; text-align: center; padding: 24px; }
 </style>
 <div id="toast"></div>
 <div class="wrap">
-  <h1><svg width="28" height="28" viewBox="0 0 32 32" fill="none"><rect width="32" height="32" fill="#0f1526"/><rect x="7" y="7" width="8" height="8" fill="#6d8bff"/><rect x="17" y="7" width="8" height="8" fill="#5a6b8f"/><rect x="7" y="17" width="8" height="8" fill="#5a6b8f"/><path d="M21 17v8M17 21h8" stroke="#34d399" stroke-width="2.2"/></svg> Apps</h1>
+  <h1>Apps</h1>
   <p class="sub">Tools that live in their own GitHub repos, tagged <code>deck-app</code> on the accounts Deck watches. Install them here, and update them when their author pushes something new.</p>
   <div class="bar"><span id="sources">loading</span><span class="grow"></span><span id="checked"></span><button id="refresh">Refresh</button></div>
   <div class="bar"><input id="owner" placeholder="GitHub owner, e.g. zlexo" spellcheck="false" autocomplete="off"><button id="watch">Watch</button></div>
   <div id="errors"></div>
   <div class="grid" id="apps"></div>
 </div>
+<script src="/deck.js"></script>
 <script>
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -66,10 +78,10 @@ function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show')
 let data=null, armed={}, working={};
 
 function statusPill(a){
-  if(a.status==='installed') return a.updateAvailable?`<span class="pill new">update: ${esc(a.latest)}</span>`:`<span class="pill ok">installed ${esc(a.version||'')}</span>`;
-  if(a.status==='dev') return `<span class="pill dim">your checkout</span>`;
-  if(a.status==='unusable') return `<span class="pill bad">can't install</span>`;
-  if(a.status==='taken') return `<span class="pill bad">id in use</span>`;
+  if(a.status==='installed') return a.updateAvailable?`<span class="pill new">Update: ${esc(a.latest)}</span>`:`<span class="pill ok">Installed ${esc(a.version||'')}</span>`;
+  if(a.status==='dev') return `<span class="pill dim">Your checkout</span>`;
+  if(a.status==='unusable') return `<span class="pill bad">Can't install</span>`;
+  if(a.status==='taken') return `<span class="pill bad">Id in use</span>`;
   return a.latest?`<span class="pill dim">${esc(a.latest)}</span>`:'';
 }
 function actions(a){
@@ -92,8 +104,8 @@ function actions(a){
 // A pack's row: title, status, and its own two-click buttons (key app/pack).
 function packRow(a,p){
   const k=a.id+'/'+p.id, busy=working[k];
-  const pill=p.status==='installed'?(p.updateAvailable?`<span class="pill new">update: ${esc(p.latest)}</span>`:`<span class="pill ok">installed ${esc(p.version||'')}</span>`)
-    :p.status==='unusable'?`<span class="pill bad">can't install</span>`:(p.latest?`<span class="pill dim">${esc(p.latest)}</span>`:'');
+  const pill=p.status==='installed'?(p.updateAvailable?`<span class="pill new">Update: ${esc(p.latest)}</span>`:`<span class="pill ok">Installed ${esc(p.version||'')}</span>`)
+    :p.status==='unusable'?`<span class="pill bad">Can't install</span>`:(p.latest?`<span class="pill dim">${esc(p.latest)}</span>`:'');
   const btn=(what,label,cls)=>armed[k]===what
     ?`<button class="${cls}" data-pdo="${what}" data-app="${esc(a.id)}" data-pack="${esc(p.id)}" ${busy?'disabled':''}>${busy?'Working…':'Confirm '+label.toLowerCase()}</button><button data-cancel="${esc(k)}">Cancel</button>`
     :`<button class="${cls}" data-parm="${what}" data-key="${esc(k)}">${label}</button>`;

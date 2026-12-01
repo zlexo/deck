@@ -523,7 +523,7 @@ function renderDrawerMeters() {
   if (!g) { el.innerHTML = '<div class="empty">No sample yet.</div>'; return; }
   const ramUsed = g.ram.freePct == null ? 0 : 100 - g.ram.freePct;
   const diskUsed = g.disk.totalBytes ? Math.round((1 - g.disk.freeBytes / g.disk.totalBytes) * 100) : 0;
-  const b = (n, v, pct, l) => `<div class="big"><span class="bn">${n}</span><span class="meter ${lvl(l)}"><i style="width:${Math.max(1, Math.min(100, pct))}%"></i></span><span class="bv">${v}</span></div>`;
+  const b = (n, v, pct, l) => `<div class="big"><span class="bn">${n}</span><span class="mbar ${lvl(l)}"><i style="width:${Math.max(1, Math.min(100, pct))}%"></i></span><span class="bv">${v}</span></div>`;
   el.innerHTML = b('RAM', gbs(g.ram.freeBytes) + ' free', ramUsed, g.ram.level) + b('Swap', `${g.swap.pct}% used`, g.swap.pct, g.swap.level) + b('Disk', gbs(g.disk.freeBytes) + ' free', diskUsed, g.disk.level)
     + (g.java.length ? g.java.map(j => `<div class="row"><span class="kind">${esc(PKIND[j.kind] || j.kind)}</span><span class="grow"><div class="r2" title="${esc(j.cmd)}">${esc(j.cmd)}</div></span><span class="muted">${gbs(j.rssBytes)}</span></div>`).join('') : '<div class="dnote">No Java running.</div>')
     + (g.gradleLevel !== 'ok' ? `<div class="dnote warn">${g.gradleDaemons} Gradle daemons: more than two on 8 GB slows everything. The orphan list below can stop idle ones.</div>` : '');
