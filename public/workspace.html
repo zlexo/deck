@@ -1,458 +1,426 @@
-<!doctype html><meta charset="utf-8"><title>Workspace</title>
+<!doctype html><meta charset="utf-8"><title>Project</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/deck.css">
 <style>
-  :root{color-scheme:dark;
-    --bg:#0a0d12;--bg2:#0d1117;--surface:#12171f;--surface2:#161d27;--surface3:#1b2430;
-    --line:#212b38;--line2:#2c3a4b;--text:#e8eef4;--dim:#8b98a7;--faint:#5f6b78;
-    --accent:#6d8bff;--live:#34d399;--ext:#fbbf24;--danger:#f87171;--pc:#6d8bff}
-  *{box-sizing:border-box}
-  body{font:14px/1.55 -apple-system,system-ui,sans-serif;color:var(--text);margin:0;background:var(--bg);-webkit-font-smoothing:antialiased}
-  body::before{content:"";position:fixed;inset:0;pointer-events:none;z-index:0;
-    background:radial-gradient(720px 420px at 12% -10%, color-mix(in srgb, var(--pc) 12%, transparent), transparent 70%)}
-  .wrap{position:relative;z-index:1;max-width:1180px;margin:0 auto;padding:30px 30px 90px}
-  a.back{color:var(--faint);text-decoration:none;font-size:12.5px;display:inline-flex;align-items:center;gap:6px;margin-bottom:16px}
-  a.back:hover{color:var(--dim)}
-
-  .phead{display:flex;align-items:center;gap:16px;margin-bottom:8px}
-  .picon{width:56px;height:56px;flex:none;overflow:hidden;border:1px solid var(--line2)}
-  .picon svg{width:100%;height:100%;display:block}
-  .pname{font-size:24px;font-weight:720;letter-spacing:-.02em;margin:0}
-  .pdesc{color:var(--dim);font-size:13px;margin:3px 0 0}
-  .statusline{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 26px}
-  .schip{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;background:var(--surface);
-    border:1px solid var(--line);font-size:12px;color:var(--dim);font-variant-numeric:tabular-nums}
-  .schip .d{width:8px;height:8px;border-radius:50%;background:var(--faint)}
-  .schip .d.on{background:var(--live);box-shadow:0 0 8px #34d39988}
-  .schip .d.warn{background:var(--ext)}.schip .d.bad{background:var(--danger)}
-  .schip b{color:var(--text);font-weight:640}
-
-  .cols{display:grid;grid-template-columns:1fr 340px;gap:22px;align-items:start}
-  @media(max-width:900px){.cols{grid-template-columns:1fr}}
-  .lbl{font-size:11px;color:var(--faint);text-transform:uppercase;letter-spacing:.13em;font-weight:640;
-    margin:26px 0 13px;display:flex;align-items:center;gap:10px}
-  .lbl:first-child{margin-top:0}
-  .lbl::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,var(--line),transparent)}
-  .panel{background:var(--surface);border:1px solid var(--line);padding:16px 18px}
-  .panel+.panel{margin-top:12px}
-
-  button{border:0;padding:9px 15px;font:600 12.5px inherit;cursor:pointer;background:var(--surface3);
-    color:var(--text);transition:.14s;font-family:inherit}
-  button:hover{background:#242f3d}
-  button.primary{background:var(--pc);color:#fff}button.primary:hover{filter:brightness(1.1)}
-  button.stop{background:#2c1c1e;color:#f2a9a9}button.stop:hover{background:#3a2224}
-  button.g{background:transparent;border:1px solid var(--line2);color:var(--dim);padding:7px 12px}
-  button.g:hover{color:var(--text);border-color:var(--faint)}
-  button:disabled{opacity:.4;cursor:default}
-  .bigbtns{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px}
-  .bigbtns button{padding:12px 20px;font-size:13.5px}
-
-  .tools{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:11px}
-  .tool{background:var(--surface);border:1px solid var(--line);padding:13px 14px;transition:.15s}
-  .tool:hover{border-color:var(--line2)}
-  /* no running-border on tool cards: the status dot is enough; servers show live state in their own section */
-  .tool .tn{font-weight:640;font-size:13.5px;display:flex;align-items:center;gap:8px}
-  .tool .tn .d{width:8px;height:8px;border-radius:50%;background:var(--faint)}
-  .tool .tn .d.on{background:var(--live);box-shadow:0 0 7px #34d39988}
-  .tool .tn .d.warn{background:var(--ext)}
-  .tool .td{color:var(--dim);font-size:11.5px;margin:6px 0 10px;line-height:1.45;
-    display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-  .tool .trow{display:flex;gap:6px}
-
-  /* version strip */
-  .vrow{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:12.5px}
-  .vrow:last-child{border-bottom:0}
-  .vrow .vk{color:var(--faint);width:78px;text-transform:uppercase;font-size:10.5px;letter-spacing:.08em}
-  .vrow .vv{font-family:ui-monospace,Menlo,monospace;color:var(--text)}
-  .vrow .age{color:var(--dim);font-size:11px;margin-left:auto}
-  .stalewarn{color:#e6c65a;background:#2a2410;border:1px solid #6f5c1f;padding:2px 8px;font-size:10.5px;font-weight:600}
-
-  /* git */
-  .repo{padding:12px 0;border-bottom:1px solid var(--line)}.repo:last-child{border-bottom:0}
-  .repo .rh{display:flex;align-items:center;gap:9px;font-size:13px}
-  .repo .rn{font-weight:640}
-  .repo .branch{font-family:ui-monospace,Menlo,monospace;color:var(--dim);font-size:11.5px}
-  .repo .tag{font-size:10.5px;padding:2px 8px;border:1px solid var(--line2);color:var(--faint)}
-  .repo .tag.dirty{color:#f2a9a9;border-color:#5a2a2e}
-  .repo .tag.ahead{color:#a9c0ff;border-color:#2a3a63}
-  .repo .tag.clean{color:#4fe0a6;border-color:#1f6f52}
-  .repo .rbtns{display:flex;gap:6px;margin:9px 0 6px}
-  .repo .log{font-family:ui-monospace,Menlo,monospace;font-size:10.5px;color:var(--faint);line-height:1.7}
-  .repo .log .h{color:var(--dim)}
-
-  /* tasks */
-  .tasks{display:flex;flex-direction:column;gap:2px}
-  .task{display:flex;align-items:center;gap:9px;padding:7px 4px;font-size:12.5px;border-bottom:1px solid #131a24}
-  .task:hover{background:#0f151d}
-  .task .cb{width:15px;height:15px;flex:none;border:1.5px solid var(--line2);cursor:pointer;display:grid;place-items:center}
-  .task.done .cb{background:var(--live);border-color:var(--live)}
-  .task.done .tx{color:var(--faint);text-decoration:line-through}
-  .task .tx{flex:1;cursor:default}
-  .task .del{color:var(--faint);cursor:pointer;opacity:0;font-size:15px}
-  .task:hover .del{opacity:1}
-  .task .del:hover{color:var(--danger)}
-  .addtask{display:flex;gap:7px;margin-top:9px}
-  .addtask input{flex:1;background:#0b1117;border:1px solid var(--line2);color:var(--text);padding:8px 10px;font:12.5px inherit}
-  .addtask input:focus{outline:0;border-color:var(--pc)}
-  .empty{color:var(--faint);font-size:12px;padding:14px 0;text-align:center}
-  .headact{margin-left:auto;align-self:center;display:flex;gap:8px;align-items:center}
-  .pht{min-width:0}
-  .vbtn{padding:5px 11px;font-size:11.5px}
-  .shiprow{display:flex;align-items:center;gap:12px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
-  .shiphint{font-size:11px;color:var(--faint);flex:1;line-height:1.4}
-  /* servers */
-  .servers{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:11px}
-  .srv{background:var(--surface);border:1px solid var(--line);padding:13px 14px}
-  .srv.on{border-color:#1f6f52}
-  .srv .srvh{display:flex;align-items:center;gap:8px;font-size:13.5px;font-weight:640}
-  .srv .srvh .d{width:8px;height:8px;border-radius:50%;background:var(--faint)}
-  .srv .srvh .d.on{background:var(--live);box-shadow:0 0 7px #34d39988}.srv .srvh .d.warn{background:var(--ext)}
-  .srv .sstat{margin-left:auto;font-size:10.5px;color:var(--faint);font-family:ui-monospace,Menlo,monospace}
-  .srv .sdesc{color:var(--dim);font-size:11.5px;margin:6px 0 4px;line-height:1.45}
-  .srv .srow{display:flex;gap:6px;margin-top:9px}
-  /* site banner */
-  .sitebanner{display:flex;align-items:center;gap:14px;padding:14px 18px;cursor:pointer;
-    background:linear-gradient(100deg,color-mix(in srgb,var(--pc) 13%,var(--surface)),var(--surface));
-    border:1px solid var(--line2);transition:.16s}
-  .sitebanner:hover{border-color:var(--pc);transform:translateY(-1px)}
-  .sitebanner .sbl{display:flex;align-items:center;gap:12px}
-  .sitebanner .sbdot{width:9px;height:9px;border-radius:50%;background:var(--pc);box-shadow:0 0 10px var(--pc)}
-  .sitebanner .sbt{font-weight:640;font-size:14px}
-  .sitebanner .sbu{font-size:12px;color:var(--dim);font-family:ui-monospace,Menlo,monospace}
-  .sitebanner .sbcta{margin-left:auto;padding-left:12px;white-space:nowrap;color:var(--pc);font-weight:600;font-size:13px}
-  .sitebanner .sbl{min-width:0}
-  .sitebanner .sbu{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .sitebanner + .sitebanner{margin-top:9px}
-  .sitebanner .sblog{margin-left:auto;padding:4px 10px;border-radius:7px;border:1px solid var(--line2);background:transparent;color:var(--dim);font-family:inherit;font-size:12px;font-weight:600;line-height:1;cursor:pointer}
-  .sitebanner .sblog:hover{color:var(--pc);border-color:var(--pc)}
-  .sitebanner .sblog + .sbcta{margin-left:0}
-  .sitebanner.dim{opacity:.62}
-  .sitebanner.dim .sbdot{background:var(--faint);box-shadow:none}
-  .sitebanner .sbstate{font-size:10.5px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;
-    color:var(--dim);border:1px solid var(--line2);padding:1px 6px;margin-left:7px;vertical-align:1px}
-  .sitebanner .sbstate.live{color:var(--pc);border-color:var(--pc)}
-  .sitebanner .sbstate.off{color:var(--faint)}
-  /* commit dialog */
-  .modal{position:fixed;inset:0;background:#05070aee;z-index:50;display:none;align-items:flex-start;justify-content:center;padding-top:8vh}
-  .modal.show{display:flex}
-  .modalbox{width:min(560px,92vw);background:var(--surface);border:1px solid var(--line2);max-height:82vh;display:flex;flex-direction:column;box-shadow:0 30px 80px -20px #000e}
-  .modalh{padding:14px 18px;border-bottom:1px solid var(--line);font-weight:640;display:flex;align-items:center;gap:8px}
-  .modalh .x{margin-left:auto;cursor:pointer;color:var(--faint);font-size:16px}.modalh .x:hover{color:var(--text)}
-  .cmbar{padding:9px 18px 2px;display:flex;justify-content:space-between;align-items:center}
-  .cmbar .lb{font-size:11px;color:var(--faint);text-transform:uppercase;letter-spacing:.1em}
-  .selall{font-size:11.5px;color:var(--dim);cursor:pointer;border:1px solid var(--line2);padding:3px 9px}
-  .selall:hover{color:var(--text);border-color:var(--faint)}
-  .cfiles{overflow:auto;padding:6px 10px;max-height:36vh}
-  .cfile{display:flex;align-items:center;gap:9px;padding:6px 8px;font-size:12.5px;font-family:ui-monospace,Menlo,monospace;cursor:pointer}
-  .cfile:hover{background:#0f151d}
-  .cfile input{width:15px;height:15px;accent-color:var(--pc)}
-  .cfile .k{font-size:9px;text-transform:uppercase;letter-spacing:.04em;width:56px;flex:none}
-  .cfile .k.added{color:#4fe0a6}.cfile .k.modified{color:#a9c0ff}.cfile .k.deleted{color:#f2a9a9}
-  .cfile .p{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim)}
-  .cmsg{padding:12px 18px;border-top:1px solid var(--line)}
-  .cmsg textarea{width:100%;min-height:54px;resize:vertical;background:#0b1117;border:1px solid var(--line2);color:var(--text);padding:9px 11px;font:13px inherit;line-height:1.5}
-  .cmsg textarea:focus{outline:0;border-color:var(--pc)}
-  .modalf{padding:12px 18px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end}
-  #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(8px);opacity:0;
-    background:var(--surface3);border:1px solid var(--line2);padding:10px 16px;font-size:13px;z-index:9;transition:.22s}
-  #toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
-  ::-webkit-scrollbar{width:10px}::-webkit-scrollbar-thumb{background:#1e2732;border:2px solid var(--bg)}
+  /* A project's page: its header with the main Open, its sites as launch
+     cards, then its own tabs. Shown beside the rail, or as a tab of its own. */
+  a.back { color: var(--faint); font-size: 12.5px; display: inline-flex; align-items: center; gap: 6px; margin-bottom: 18px; cursor: pointer; }
+  a.back:hover { color: var(--muted); }
+  .ph { display: flex; align-items: center; gap: 18px; }
+  .ph .ico { width: 64px; height: 64px; border-radius: 14px; }
+  .ph h1 { font: 900 36px/1 var(--display); letter-spacing: -.02em; margin: 0 0 8px; }
+  .ph p { margin: 0; color: var(--muted); font-size: 14px; }
+  .ph .chips { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  .ph .acts { margin-left: auto; display: flex; gap: 8px; flex: none; align-self: flex-start; padding-top: 8px; }
+  .ptabs { display: flex; gap: 4px; margin: 22px 0 18px; border-bottom: 1px solid var(--line); overflow-x: auto; }
+  .ptabs button { padding: 0 14px; height: 38px; display: flex; align-items: center; gap: 8px; color: var(--muted); font: 600 13.5px var(--body); background: none; border: 0;
+    border-bottom: 2px solid transparent; margin-bottom: -1px; cursor: pointer; white-space: nowrap; }
+  .ptabs button:hover { color: var(--ink); }
+  .ptabs button.on { color: var(--ink); border-color: var(--teal); }
+  .ptabs small { color: var(--faint); font-weight: 500; font-size: 12px; }
+  .sites { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+  .site { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; min-height: 128px; min-width: 0; }
+  .site b { font: 700 14px/1.25 var(--display); letter-spacing: -.01em; }
+  .site .hostline { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .site .mono { color: var(--faint); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .site .lg { border: 0; background: none; color: var(--muted); font: 600 11.5px var(--body); cursor: pointer; padding: 0; flex: none; }
+  .site .lg:hover { color: var(--ink); }
+  .site .f { margin-top: auto; display: flex; align-items: center; gap: 6px; }
+  .site .f .chip { margin-right: auto; }
+  .site.off b, .site.off .mono { opacity: .7; }
+  .g3 { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  .stack { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .tgrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .tc { background: var(--raised); border: 1px solid var(--line); border-radius: 12px; padding: 0 8px 0 12px; height: 50px; display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .tc b { font-weight: 600; font-size: 13px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tc.live { border-color: rgba(45, 212, 191, .35); }
+  .repo { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 13px; min-width: 0; }
+  .repo:first-of-type { border-top: 0; }
+  .repo b { font-weight: 600; }
+  .repo .mono { color: var(--faint); font-size: 11.5px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tools { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+  .tool { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .tool.live { border-color: rgba(45, 212, 191, .35); }
+  .tool .tn { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; min-width: 0; }
+  .tool .tn span:not(.dot) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tool .td { color: var(--muted); font-size: 12.5px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .tool .trow { display: flex; gap: 6px; margin-top: auto; align-items: center; }
+  .tool .sstat { margin-left: auto; color: var(--faint); font: 12px var(--mono); }
+  .rblock { padding: 14px 0; border-top: 1px solid var(--line); }
+  .rblock:first-child { border-top: 0; padding-top: 2px; }
+  .rblock .rh { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+  .rblock .rh b { font-weight: 600; font-size: 14px; }
+  .rblock .rbtns { display: flex; gap: 6px; margin: 10px 0 8px; }
+  .commits { font: 12px/1.75 var(--mono); color: var(--faint); }
+  .commits .h { color: var(--muted); }
+  .task { display: flex; align-items: center; gap: 10px; padding: 8px 2px; font-size: 13px; border-top: 1px solid var(--line); }
+  .task:first-child { border-top: 0; }
+  .task.done .tx { color: var(--faint); text-decoration: line-through; }
+  .task .tx { flex: 1; min-width: 0; }
+  .task .del { opacity: 0; }
+  .task:hover .del { opacity: 1; }
+  .vrow { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 13px; }
+  .vrow:first-child { border-top: 0; }
+  .vrow .vk { width: 78px; }
+  .vrow .age { color: var(--faint); font-size: 12px; margin-left: auto; }
+  .shiprow { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .shiprow .hint { flex: 1; }
+  .cfile { display: flex; align-items: center; gap: 10px; padding: 6px 4px; font: 12.5px var(--mono); cursor: pointer; border-radius: 8px; }
+  .cfile:hover { background: var(--raised); }
+  .cfile .k { font: 400 9.5px var(--pix); letter-spacing: .06em; text-transform: uppercase; width: 66px; flex: none; }
+  .cfile .k.added { color: var(--green); } .cfile .k.modified { color: var(--amber); } .cfile .k.deleted { color: var(--coral); }
+  .cfile .p { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+  @media (max-width: 1000px) { .g3 { grid-template-columns: minmax(0, 1fr); } .tgrid { grid-template-columns: minmax(0, 1fr); } .sites { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 </style>
-<div id="toast"></div>
-<div class="wrap" id="wrap"><div class="empty">Loading…</div></div>
+<div class="page" id="wrap"><div class="empty">Loading…</div></div>
 <div class="modal" id="commitModal">
-  <div class="modalbox">
-    <div class="modalh"><span id="cm-repo">Commit</span><span class="x" onclick="closeCommit()">✕</span></div>
-    <div class="cmbar"><span class="lb" id="cm-count">changes</span><span class="selall" onclick="toggleAll()">all / none</span></div>
-    <div class="cfiles" id="cm-files"></div>
-    <div class="cmsg"><textarea id="cm-msg" placeholder="commit message" spellcheck="false"></textarea></div>
-    <div class="modalf">
-      <button class="g" onclick="closeCommit()">Cancel</button>
-      <button class="g" onclick="doCommit(false)">Commit</button>
-      <button class="primary" onclick="doCommit(true)">Commit &amp; Push</button>
+  <div class="dialog" role="dialog" aria-label="Commit">
+    <div class="dh"><span id="cm-repo">Commit</span><button class="ibtn" data-act="close-commit" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="db">
+      <div class="lbl"><span class="pix" id="cm-count">Changes</span><span class="acts" style="margin-left:auto"><button class="btn xs ghost" data-act="toggle-all">All or none</button></span></div>
+      <div id="cm-files"></div>
+      <textarea id="cm-msg" placeholder="Commit message" spellcheck="false" rows="3" style="width:100%;margin-top:12px"></textarea>
+    </div>
+    <div class="df">
+      <button class="btn sm ghost" data-act="close-commit">Cancel</button>
+      <button class="btn sm" data-act="commit">Commit</button>
+      <button class="btn sm primary" data-act="commit-push">Commit and push</button>
     </div>
   </div>
 </div>
+<div id="toast"></div>
+<script src="/deck.js"></script>
 <script>
-const $=(s,r=document)=>r.querySelector(s);
-const invoke=window.__TAURI__?.core?.invoke;
-const PID=new URLSearchParams(location.search).get('p');
-let P=null, TOOLS=[], TASKS=[], ARCHIVED=new Set(), BENCH=false, showArchive=false;
-async function api(u,o){const r=await fetch(u,o);const j=await r.json();if(!r.ok)throw new Error(j.error||'failed');return j}
-function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>el.classList.remove('show'),2600)}
-const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/'/g,'&#39;').replace(/"/g,'&quot;');
-const goDeck=()=>{ if(invoke) invoke('activate',{target:'deck'}); else location.href='/'; };
+const { api, post, esc, toast, invoke } = deck;
+const $ = (s, r = document) => r.querySelector(s);
+const PID = new URLSearchParams(location.search).get('p');
+const ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M9 7h8v8"/></svg>';
+let P = null, TOOLS = [], TASKS = [], ARCHIVED = new Set(), BENCH = false, BADGE = null, showArchive = false;
+let tab = (location.hash || '').slice(1) || 'overview';
+const goDeck = () => deck.go('today');
 
-let booted=false;
-async function load(){
-  const [{project},{tools}]=await Promise.all([api('/api/projects/'+PID),api('/api/tools')]);
-  P=project; TOOLS=tools.filter(t=>project.tools.includes(t.id));
-  try{ TASKS=(await api('/api/tasks')).tasks; }catch{ TASKS=[]; }
+let booted = false;
+async function load() {
+  const [{ project }, { tools }] = await Promise.all([api('/api/projects/' + PID), api('/api/tools')]);
+  P = project; TOOLS = tools.filter(t => project.tools.includes(t.id));
+  try { TASKS = (await api('/api/tasks')).tasks; } catch { TASKS = []; }
   // Focus folds tools nobody launched for 30 days onto an Archive shelf;
   // Mod Lab adds a button when this project has a test bench.
-  try{ const f=await api('/api/focus'); ARCHIVED=new Set(f.enabled&&!f.showAll?f.archive.tools:[]); }catch{ ARCHIVED=new Set(); }
-  try{ BENCH=(await api('/api/modlab')).benches.some(b=>b.project===PID); }catch{ BENCH=false; }
-  document.documentElement.style.setProperty('--pc',P.color);
+  try { const f = await api('/api/focus'); ARCHIVED = new Set(f.enabled && !f.showAll ? f.archive.tools : []); } catch { ARCHIVED = new Set(); }
+  try { BENCH = (await api('/api/modlab')).benches.some(b => b.project === PID); } catch { BENCH = false; }
+  try { BADGE = ((await api('/api/badges')).byProject || {})[PID] || null; } catch { BADGE = null; }
+  document.title = P.name;
   // full auto-boot: on first open, start any server that opts in (autoServer)
-  if(!booted){ booted=true;
-    (P.servers||[]).filter(s=>s.autoServer&&s.status==='stopped').forEach(s=>serverAct(s.id,'start'));
+  if (!booted) { booted = true;
+    (P.servers || []).filter(s => s.autoServer && s.status === 'stopped').forEach(s => serverAct(s.id, 'start'));
   }
   render();
 }
 
-function statChip(spec,key){
-  if(!spec) return '';
-  const cls=spec.status==='running'?'on':spec.status==='external'?'warn':'';
-  return `<span class="schip"><span class="d ${cls}"></span>${spec.label||key}: <b>${spec.status}</b></span>`;
+const live = s => s && (s.status === 'running' || s.status === 'external');
+const sites = () => deck.sitesOf(P);
+function siteChip(s) {
+  const st = s.state ? s.state[0].toUpperCase() + s.state.slice(1) : '';
+  if (s.stateKind === 'live') return `<span class="chip live"><span class="d"></span>${esc(st || 'Live')}</span>`;
+  if (s.stateKind === 'off') return `<span class="chip off">${esc(st || 'Off')}</span>`;
+  return `<span class="chip off"><span class="d"></span>${esc(st || 'Local')}</span>`;
 }
-function ver(a){
-  if(!a) return '';
-  const rows=[];
-  if(a.jar!==undefined) rows.push(vrow('jar',a.jar));
-  if(a.mrpack!==undefined) rows.push(vrow('mrpack',a.mrpack));
-  if(a.deployed!==undefined) rows.push(vrow('deployed',a.deployed));
-  if(!rows.length && !P.delivery) return '';
-  const ship=P.delivery?`<div class="shiprow"><span class="shiphint">builds fresh → stages the jar → tags → logs to Client Deliveries Log</span><button class="primary" onclick="ship(this)">Ship a delivery →</button></div>`:'';
-  return `<div class="lbl">Version / Delivery</div><div class="panel">${rows.join('')}${ship}</div>`;
+function stateChip(st) {
+  if (!st) return '';
+  if (st === 'running') return '<span class="chip live"><span class="d"></span>Running</span>';
+  if (st === 'external') return '<span class="chip live ring"><span class="d"></span>Running outside Deck</span>';
+  return '<span class="chip off">Stopped</span>';
 }
-function vrow(k,f){
-  const canBuild=k==='jar';
-  if(!f) return `<div class="vrow"><span class="vk">${k}</span><span class="vv" style="color:var(--faint)">none built</span>
-    ${canBuild?`<button class="g vbtn" style="margin-left:auto" onclick="generate()">Generate</button>`:''}</div>`;
-  const stale=f.stale&&f.stale.sourceNewer;
-  const path=String(f.path).replace(/'/g,"&#39;");
-  return `<div class="vrow"><span class="vk">${k}</span><span class="vv">${f.name}</span>
-    ${stale?`<span class="stalewarn">⚠ ${f.stale.days}d stale</span>`:''}
-    <span class="age">${f.ageDays===0?'today':f.ageDays+'d ago'}</span>
-    <button class="g vbtn" onclick="openPath('${path}')" title="reveal in Finder">Finder</button>
-    ${canBuild&&stale?`<button class="g vbtn" onclick="generate()" title="rebuild the jar">Rebuild</button>`:''}</div>`;
+function badgeChips(b) {
+  if (!b) return '';
+  const ci = b.ci ? `<span class="chip ${b.ci === 'green' ? 'green' : b.ci === 'red' ? 'coral' : 'amber turning'}" title="CI on ${esc(b.repo)}"><span class="d"></span>CI ${esc(b.ci)}</span>` : '';
+  const RV = { passed: ['green', 'Review passed'], notes: ['amber', 'Review: notes'], blocked: ['coral', 'Review blocked'] };
+  const rv = b.review && RV[b.review] ? `<span class="chip ${RV[b.review][0]}"><span class="d"></span>${RV[b.review][1]}</span>` : '';
+  return ci + rv;
 }
-const openPath=p=>api('/api/open',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({path:p})}).then(()=>toast('revealed in Finder')).catch(e=>toast(e.message));
 
-function toolCard(t){
-  const open=invoke?false:t.status==='running'; // tab-state tracked by shell; simplified here
-  const running=t.status==='running'||t.status==='external';
-  const cls=t.status==='running'?'on':t.status==='external'?'warn':'';
-  return `<div class="tool ${running?'on':''}">
-    <div class="tn"><span class="d ${cls}"></span>${t.name}</div>
-    <div class="td">${t.description||''}</div>
-    <div class="trow">
-      <button class="primary" onclick="openTool('${t.id}')">${t.url?'Open':'Run'}</button>
-      ${running?`<button class="g" onclick="stopTool('${t.id}')">Stop</button>`:''}
+// ---- the main Open: the dev client's Run, else the site being built, else the only tool
+function mainButton() {
+  const m = deck.mainOpen(P); if (!m) return '';
+  if (m.kind === 'client') {
+    const on = live(P.devClient), label = (P.devClientSpec.label || 'Run Client');
+    return on ? `<button class="btn armed" data-act="client-stop">Stop ${esc(label.replace(/^Run /, ''))}</button>` : `<button class="btn primary" data-act="client-start">${esc(label)}</button>`;
+  }
+  if (m.kind === 'site') return `<button class="btn primary" data-site="${m.index}">${esc(m.label)} ${ARROW}</button>`;
+  const t = TOOLS.find(x => x.id === m.id);
+  return t ? `<button class="btn primary" data-tool="${esc(t.id)}">Open ${esc(t.name.replace(/ \(.*\)$/, ''))} ${t.url ? ARROW : ''}</button>` : '';
+}
+
+function siteCards() {
+  const list = sites(); if (!list.length) return '';
+  return `<div class="sites">${list.map((s, i) => `<div class="site ${s.stateKind === 'off' ? 'off' : ''}" title="${esc(s.label || '')}">
+    <b>${esc(s.name || P.name + ' site')}</b><span class="hostline"><span class="mono">${esc(deck.host(s.url))}</span>${s.dev ? `<button class="lg" data-sitelog="${i}" title="What its dev server printed">Log</button>` : ''}</span>
+    <div class="f">${siteChip(s)}<button class="btn sm ${s.stateKind === 'off' ? '' : 'primary'}" data-site="${i}">Open ${ARROW}</button></div></div>`).join('')}</div>`;
+}
+
+function toolRow(t) {
+  const on = live(t);
+  return `<div class="tc ${on ? 'live' : ''}" title="${esc(t.description || '')}"><span class="dot ${on ? 'live' : ''}"></span><b>${esc(t.name.replace(/ \(.*\)$/, ''))}</b>
+    ${on && t.status === 'running' ? `<button class="btn xs ghost" data-stop="${esc(t.id)}" title="Stop ${esc(t.name)}">Stop</button>` : ''}
+    <button class="btn xs ${on ? 'primary' : ''}" data-tool="${esc(t.id)}">${t.url ? 'Open' : on ? 'Running' : 'Run'}</button></div>`;
+}
+function toolCard(t) {
+  const on = live(t);
+  return `<div class="tool ${on ? 'live' : ''}"><div class="tn"><span class="dot ${on ? 'live' : ''}"></span><span>${esc(t.name)}</span></div>
+    ${t.description ? `<div class="td">${esc(t.description)}</div>` : ''}
+    <div class="trow">${stateChip(t.status)}<span style="flex:1"></span>${on && t.status === 'running' ? `<button class="btn xs" data-stop="${esc(t.id)}">Stop</button>` : ''}
+      <button class="btn xs ${on ? 'primary' : ''}" data-tool="${esc(t.id)}">${t.url ? 'Open' : 'Run'}</button></div></div>`;
+}
+function serverCard(s) {
+  const on = live(s);
+  return `<div class="tool ${on ? 'live' : ''}"><div class="tn"><span class="dot ${on ? 'live' : ''}"></span><span>${esc(s.label || s.id)}</span></div>
+    ${s.description ? `<div class="td">${esc(s.description)}</div>` : ''}
+    <div class="trow">${stateChip(s.status)}<span class="sstat">${s.port ? ':' + s.port : ''}</span></div>
+    <div class="trow"><button class="btn xs primary" data-panel="${esc(s.id)}" data-label="${esc(s.label || s.id)}">Open panel</button>
+      ${on ? `<button class="btn xs" data-server="${esc(s.id)}" data-do="stop">Stop</button>` : `<button class="btn xs" data-server="${esc(s.id)}" data-do="start">Start</button>`}</div></div>`;
+}
+function repoRow(g) {
+  if (!g.exists) return '';
+  const chip = g.dirty ? `<span class="chip amber"><span class="d"></span>${g.dirty} uncommitted</span>`
+    : g.ahead ? `<span class="chip amber"><span class="d"></span>${g.ahead} not pushed</span>`
+    : !g.hasRemote ? '<span class="chip off">No remote</span>' : '<span class="chip green"><span class="d"></span>Clean</span>';
+  return `<div class="repo"><b>${esc(g.name)}</b><span class="mono">${esc(g.branch)}</span>${chip}</div>`;
+}
+function repoBlock(g) {
+  if (!g.exists) return '';
+  const clean = !g.dirty && !g.ahead;
+  const tags = [
+    g.dirty ? `<span class="chip amber"><span class="d"></span>${g.dirty} uncommitted</span>` : '',
+    g.ahead ? `<span class="chip amber"><span class="d"></span>${g.ahead} not pushed</span>` : '',
+    g.behind ? `<span class="chip off">${g.behind} behind</span>` : '',
+    clean && g.hasRemote ? '<span class="chip green"><span class="d"></span>Clean</span>' : '',
+    !g.hasRemote ? '<span class="chip off">No remote</span>' : '',
+  ].join('');
+  const log = (g.log || []).map(c => `<div><span class="h">${esc(c.hash)}</span> ${esc(c.subject)} <span>· ${esc(c.when)}</span></div>`).join('');
+  return `<div class="rblock"><div class="rh"><b>${esc(g.name)}</b><span class="mono faint">${esc(g.branch)}</span>${tags}</div>
+    <div class="rbtns">${g.dirty ? `<button class="btn xs" data-commit="${esc(g.path)}">Commit…</button>` : ''}
+      ${g.hasRemote ? `<button class="btn xs" data-git="push" data-repo="${esc(g.path)}" ${g.ahead ? '' : 'disabled'}>Push${g.ahead ? ' ' + g.ahead : ''}</button>`
+        : `<button class="btn xs primary" data-git="create-remote" data-repo="${esc(g.path)}">Create GitHub repo</button>`}</div>
+    <div class="commits">${log || '<span>No commits</span>'}</div></div>`;
+}
+const projTasks = () => TASKS.map((t, i) => ({ t, i })).filter(x => !x.t.project || x.t.project === P.id || x.t.project === P.name.replace(/\s/g, ''));
+function taskRows() {
+  const list = projTasks();
+  return list.length ? list.map(({ t, i }) => `<div class="task ${t.done ? 'done' : ''}"><span class="tick green ${t.done ? 'on' : ''}" role="checkbox" aria-checked="${!!t.done}" tabindex="0" data-toggle="${i}"></span>
+    <span class="tx">${esc(t.text)}${t.due ? ` <span class="chip amber" style="height:18px">${esc(t.due)}</span>` : ''}</span><button class="btn xs ghost del" data-del="${i}" aria-label="Delete task">✕</button></div>`).join('')
+    : '<div class="empty">No tasks yet.</div>';
+}
+const addTaskField = () => `<div class="field" style="margin-top:10px"><input id="newtask" placeholder="Add a task"><button class="btn sm primary" data-act="add-task">Add</button></div>`;
+function version() {
+  const a = P.artifacts || {};
+  const rows = [];
+  if (a.jar !== undefined) rows.push(vrow('jar', a.jar));
+  if (a.mrpack !== undefined) rows.push(vrow('mrpack', a.mrpack));
+  if (a.deployed !== undefined) rows.push(vrow('deployed', a.deployed));
+  if (!rows.length && !P.delivery) return '';
+  const ship = P.delivery ? `<div class="shiprow"><span class="hint">Builds fresh, stages the jar, tags it, logs it to the Client Deliveries Log.</span><button class="btn sm primary" data-act="ship">Ship a delivery</button></div>` : '';
+  return `<div class="card"><div class="lbl"><span class="pix">Version and delivery</span></div>${rows.join('')}${ship}</div>`;
+}
+function vrow(k, f) {
+  const canBuild = k === 'jar';
+  if (!f) return `<div class="vrow"><span class="pix vk">${k}</span><span class="faint">None built</span>${canBuild ? '<button class="btn xs" style="margin-left:auto" data-act="generate">Generate</button>' : ''}</div>`;
+  const stale = f.stale && f.stale.sourceNewer;
+  return `<div class="vrow"><span class="pix vk">${k}</span><span class="mono">${esc(f.name)}</span>
+    ${stale ? `<span class="chip amber"><span class="d"></span>${f.stale.days} d stale</span>` : ''}
+    <span class="age">${f.ageDays === 0 ? 'today' : f.ageDays + ' d ago'}</span>
+    <button class="btn xs ghost" data-path="${esc(f.path)}" title="Show in Finder">Finder</button>
+    ${canBuild && stale ? '<button class="btn xs" data-act="generate" title="Rebuild the jar">Rebuild</button>' : ''}</div>`;
+}
+
+function overview() {
+  const t = TOOLS.filter(x => !ARCHIVED.has(x.id) || live(x));
+  const n = TOOLS.filter(live).length, quiet = TOOLS.length - t.length;
+  const servers = P.servers || [];
+  const repos = (P.git || []).filter(g => g.exists);
+  const dirty = repos.filter(g => g.dirty || g.ahead).length;
+  return `${siteCards()}<div class="g3"><div class="stack">
+      <div class="card"><div class="lbl"><span class="pix">Tools</span><span class="n">${TOOLS.length ? `${n} running${quiet ? ` · ${quiet} archived` : ''}` : ''}</span></div>
+        ${t.length ? `<div class="tgrid">${t.map(toolRow).join('')}</div>` : '<div class="empty">No tools for this project yet.</div>'}</div>
+      ${servers.length ? `<div class="card"><div class="lbl"><span class="pix">Servers</span></div><div class="tools">${servers.map(serverCard).join('')}</div></div>` : ''}
+      ${version()}
+    </div><div class="stack">
+      ${repos.length ? `<div class="card"><div class="lbl"><span class="pix">Repos</span><span class="n">${dirty ? `${dirty} not committed or pushed` : 'all clean'}</span></div>${repos.map(repoRow).join('')}
+        <div style="display:flex;gap:8px;margin-top:10px"><button class="btn sm" data-tab="repos">Commit and push…</button></div></div>` : ''}
+      <div class="card"><div class="lbl"><span class="pix">Tasks</span><span class="n">${projTasks().filter(x => !x.t.done).length || ''}</span></div>${taskRows()}${addTaskField()}</div>
     </div></div>`;
 }
-
-function repoCard(g){
-  if(!g.exists) return '';
-  const clean=!g.dirty&&!g.ahead;
-  const tags=[
-    g.dirty?`<span class="tag dirty">${g.dirty} uncommitted</span>`:'',
-    g.ahead?`<span class="tag ahead">↑${g.ahead}</span>`:'',
-    g.behind?`<span class="tag">↓${g.behind}</span>`:'',
-    clean&&g.hasRemote?`<span class="tag clean">clean</span>`:'',
-  ].filter(Boolean).join('');
-  const log=(g.log||[]).map(c=>`<div><span class="h">${c.hash}</span> ${esc(c.subject)} <span style="color:#3a4552">· ${c.when}</span></div>`).join('');
-  return `<div class="repo">
-    <div class="rh"><span class="rn">${g.name}</span><span class="branch">${g.branch}</span>${tags}</div>
-    <div class="rbtns">
-      ${g.dirty?`<button class="g" onclick="openCommit('${esc(g.path)}')">Commit…</button>`:''}
-      ${g.hasRemote?`<button class="g" onclick="gitAct('${esc(g.path)}','push')" ${g.ahead?'':'disabled'}>Push${g.ahead?' ('+g.ahead+')':''}</button>`
-        :`<button class="primary" onclick="gitAct('${esc(g.path)}','create-remote')">Create GitHub repo</button>`}
-    </div>
-    <div class="log">${log||'<span style="color:#3a4552">no commits</span>'}</div>
-  </div>`;
+function toolsTab() {
+  const quiet = TOOLS.filter(t => ARCHIVED.has(t.id) && !live(t)), shown = TOOLS.filter(t => !quiet.includes(t));
+  const servers = P.servers || [];
+  return `${P.devClientSpec ? `<div class="section"><div class="lbl"><span class="pix">Dev client</span></div><div class="tools"><div class="tool ${live(P.devClient) ? 'live' : ''}"><div class="tn"><span class="dot ${live(P.devClient) ? 'live' : ''}"></span><span>${esc(P.devClientSpec.label || 'Run Client')}</span></div><div class="trow">${stateChip(P.devClient && P.devClient.status)}<span style="flex:1"></span>${mainButtonFor('client')}</div></div></div></div>` : ''}
+    ${servers.length ? `<div class="section"><div class="lbl"><span class="pix">Servers</span></div><div class="tools">${servers.map(serverCard).join('')}</div></div>` : ''}
+    <div class="section"><div class="lbl"><span class="pix">Tools</span><span class="n">${TOOLS.length}</span></div>
+      ${shown.length ? `<div class="tools">${shown.map(toolCard).join('')}</div>` : quiet.length ? '' : '<div class="empty">No tools for this project yet.</div>'}
+      ${quiet.length ? `<div class="lbl" style="margin-top:18px"><span class="pix">Archive</span><span class="n">${quiet.length}</span><span class="acts"><button class="btn xs ghost" data-act="archive">${showArchive ? 'Hide' : 'Show'}</button></span></div>
+        ${showArchive ? `<div class="tools">${quiet.map(toolCard).join('')}</div>` : `<div class="hint">${quiet.map(t => esc(t.name)).join(', ')}: not launched for 30 days.</div>`}` : ''}</div>`;
+}
+const mainButtonFor = kind => kind === 'client' ? (live(P.devClient) ? `<button class="btn xs armed" data-act="client-stop">Stop</button>` : `<button class="btn xs primary" data-act="client-start">Run</button>`) : '';
+function reposTab() {
+  const repos = (P.git || []).filter(g => g.exists);
+  return repos.length ? `<div class="card">${repos.map(repoBlock).join('')}</div>` : '<div class="empty">No repos for this project.</div>';
+}
+function logTab() {
+  const repos = (P.git || []).filter(g => g.exists && (g.log || []).length);
+  return repos.length ? repos.map(g => `<div class="section"><div class="lbl"><span class="pix">${esc(g.name)}</span><span class="n mono">${esc(g.branch)}</span></div><div class="card commits">${g.log.map(c => `<div><span class="h">${esc(c.hash)}</span> ${esc(c.subject)} <span>· ${esc(c.when)}</span></div>`).join('')}</div></div>`).join('')
+    : '<div class="empty">No commits to show.</div>';
 }
 
-function taskRow(t,i){
-  return `<div class="task ${t.done?'done':''}">
-    <span class="cb" onclick="toggleTask(${i})">${t.done?'<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="#04140b" stroke-width="3.5"><path d="M20 6L9 17l-5-5"/></svg>':''}</span>
-    <span class="tx">${esc(t.text)}${t.due?` <span style="color:var(--ext);font-size:11px">!${t.due}</span>`:''}</span>
-    <span class="del" onclick="delTask(${i})">×</span>
-  </div>`;
+function render() {
+  const repos = (P.git || []).filter(g => g.exists);
+  const open = projTasks().filter(x => !x.t.done).length;
+  const T = { overview: ['Overview', ''], tools: ['Tools', TOOLS.length], repos: ['Repos', repos.length], tasks: ['Tasks', open], log: ['Log', ''] };
+  if (!T[tab]) tab = 'overview';
+  const typing = document.activeElement && document.activeElement.id === 'newtask' ? document.activeElement.value : null;
+  $('#wrap').innerHTML = `<a class="back standalone" data-act="deck">← Deck</a>
+    <div class="ph"><span class="ico">${P.iconSvg || ''}</span>
+      <div style="min-width:0"><h1>${esc(P.name)}</h1><p>${esc(P.description || '')}</p>${BADGE ? `<div class="chips">${badgeChips(BADGE)}</div>` : ''}</div>
+      <div class="acts">${BENCH ? '<button class="btn" data-act="modlab" title="Test bench: build, server, scenarios">Mod Lab</button>' : ''}
+        ${repos.length ? '<button class="btn" data-act="recap" title="What changed in this project\'s repos in the last two hours, into today\'s daily note">Recap to daily</button>' : ''}
+        ${mainButton()}</div></div>
+    <nav class="ptabs" role="tablist">${Object.entries(T).map(([k, [name, n]]) => `<button class="${tab === k ? 'on' : ''}" role="tab" aria-selected="${tab === k}" data-tab="${k}">${name}${n !== '' ? ` <small>${n}</small>` : ''}</button>`).join('')}</nav>
+    <div id="tabbody">${tab === 'overview' ? overview() : tab === 'tools' ? toolsTab() : tab === 'repos' ? reposTab() : tab === 'tasks' ? `<div class="card" style="max-width:720px">${taskRows()}${addTaskField()}</div>` : logTab()}</div>`;
+  if (typing !== null) { const i = $('#newtask'); if (i) { i.value = typing; i.focus(); } }
 }
 
-function serverCard(s){
-  const running=s.status==='running'||s.status==='external';
-  const cls=s.status==='running'?'on':s.status==='external'?'warn':'';
-  return `<div class="srv ${running?'on':''}">
-    <div class="srvh">
-      <span class="d ${cls}"></span><span class="sn">${s.label||s.id}</span>
-      <span class="sstat">${s.status}${s.port?` · :${s.port}`:''}</span>
-    </div>
-    ${s.description?`<div class="sdesc">${s.description}</div>`:''}
-    <div class="srow">
-      <button class="primary" onclick="openServerPanel('${s.id}','${esc(s.label||s.id)}')">Open panel</button>
-      ${running?`<button class="g" onclick="serverAct('${s.id}','stop')">Stop</button>`
-        :`<button class="g" onclick="serverAct('${s.id}','start')">Start</button>`}
-    </div></div>`;
-}
-// A project can have more than one site: Modplex has the marketplace, the
-// engine's docs site and a landing prototype. `site` (singular) still works and
-// every other project still uses it; `sites` is the list form.
-function siteBanner(){
-  const list = P.sites && P.sites.length ? P.sites : (P.site ? [P.site] : []);
-  if(!list.length) return '';
-  return list.map((s,i)=>{
-    const state = s.state ? `<span class="sbstate ${s.stateKind||''}">${s.state}</span>` : '';
-    return `<div class="sitebanner${s.stateKind==='off'?' dim':''}" onclick="openSite(${i})">
-      <div class="sbl"><div class="sbdot"></div><div>
-        <div class="sbt">${s.name||(P.name+' site')} ${state}</div>
-        <div class="sbu">${s.label||s.url}</div>
-      </div></div>
-      ${s.dev?`<button class="sblog" title="What its dev server printed" onclick="event.stopPropagation();openSiteLog(${i})">Log</button>`:''}
-      <div class="sbcta">${s.cta||'Open site'} ↗</div></div>`;
-  }).join('');
-}
+// ---- one listener for every button on the page
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act],[data-tab],[data-site],[data-sitelog],[data-tool],[data-stop],[data-panel],[data-server],[data-commit],[data-git],[data-toggle],[data-del],[data-path]');
+  if (!b || b.disabled) return;
+  const d = b.dataset;
+  if (d.tab) { tab = d.tab; history.replaceState(null, '', '#' + tab); return render(); }
+  if (d.site !== undefined) return openSite(+d.site);
+  if (d.sitelog !== undefined) return openSiteLog(+d.sitelog);
+  if (d.tool) return openTool(d.tool);
+  if (d.stop) return stopTool(d.stop);
+  if (d.panel) return openServerPanel(d.panel, d.label);
+  if (d.server) return serverAct(d.server, d.do);
+  if (d.commit) return openCommit(d.commit);
+  if (d.git) return gitAct(d.repo, d.git);
+  if (d.toggle !== undefined) return toggleTask(+d.toggle);
+  if (d.del !== undefined) return delTask(+d.del);
+  if (d.path) return openPath(d.path);
+  switch (d.act) {
+    case 'deck': return goDeck();
+    case 'modlab': return openModLab();
+    case 'recap': return recap();
+    case 'client-start': return devClient('start');
+    case 'client-stop': return devClient('stop');
+    case 'ship': return ship(b);
+    case 'generate': return generate();
+    case 'archive': showArchive = !showArchive; return render();
+    case 'add-task': return addTask();
+    case 'close-commit': return closeCommit();
+    case 'toggle-all': return toggleAll();
+    case 'commit': return doCommit(false);
+    case 'commit-push': return doCommit(true);
+  }
+});
+document.addEventListener('keydown', e => {
+  if (e.target.id === 'newtask' && e.key === 'Enter') addTask();
+  const t = e.target.closest && e.target.closest('[data-toggle]');
+  if (t && (e.key === ' ' || e.key === 'Enter')) { e.preventDefault(); toggleTask(+t.dataset.toggle); }
+  if (e.key === 'Escape' && $('#commitModal').classList.contains('show')) closeCommit();
+});
 
-function render(){
-  const projTasks=TASKS.map((t,i)=>({t,i})).filter(x=>!x.t.project||x.t.project===P.id||x.t.project===P.name.replace(/\s/g,''));
-  const servers=P.servers||[];
-  $('#wrap').innerHTML=`
-    <a class="back" onclick="goDeck()" style="cursor:pointer">← All projects</a>
-    <div class="phead">
-      <div class="picon">${P.iconSvg||''}</div>
-      <div class="pht"><h1 class="pname">${P.name}</h1><p class="pdesc">${P.description}</p></div>
-      ${P.devClientSpec||BENCH?`<div class="headact">${BENCH?`<button class="g" onclick="openModLab()" title="Test bench: build, server, scenarios">Mod Lab</button>`:''}${P.devClientSpec?bigBtn(P.devClient,P.devClientSpec):''}</div>`:''}
-    </div>
-    <div class="cols">
-      <div>
-        ${(() => { const b = siteBanner(); return b ? `<div class="lbl">Sites</div>${b}` : ''; })()}
-        ${servers.length?`<div class="lbl">Servers</div><div class="servers">${servers.map(serverCard).join('')}</div>`:''}
-        <div class="lbl">Tools</div>
-        ${(() => {
-          const live=t=>t.status==='running'||t.status==='external';
-          const quiet=TOOLS.filter(t=>ARCHIVED.has(t.id)&&!live(t)), shown=TOOLS.filter(t=>!quiet.includes(t));
-          const grid=`<div class="tools">${shown.map(toolCard).join('')||(quiet.length?'':'<div class="empty">No tools for this project yet</div>')}</div>`;
-          if(!quiet.length) return grid;
-          return grid+`<div class="lbl" style="margin-top:18px">Archive · ${quiet.length}<span style="flex:none;order:3"></span><button class="g" style="order:4;padding:3px 10px;font-size:11px" onclick="showArchive=!showArchive;render()">${showArchive?'Hide':'Show'}</button></div>`
-            +(showArchive?`<div class="tools">${quiet.map(toolCard).join('')}</div>`:`<div class="empty" style="text-align:left;padding:2px 0">${quiet.map(t=>esc(t.name)).join(', ')}: not launched for 30 days.</div>`);
-        })()}
-        ${ver(P.artifacts)}
-      </div>
-      <div>
-        <div class="lbl">Tasks</div>
-        <div class="panel">
-          <div class="tasks">${projTasks.length?projTasks.map(x=>taskRow(x.t,x.i)).join(''):'<div class="empty">No tasks yet. Add one below.</div>'}</div>
-          <div class="addtask">
-            <input id="newtask" placeholder="Add a task…" onkeydown="if(event.key==='Enter')addTask()">
-            <button class="primary" onclick="addTask()">Add</button>
-          </div>
-        </div>
-        ${(P.git||[]).some(g=>g.exists)?`<div class="lbl">Git</div><div class="panel">
-          <div style="display:flex;justify-content:flex-end;margin-bottom:4px"><button class="g" onclick="recap()" title="diff this project's repos since ~2h → append a summary to today's daily">Recap → daily</button></div>
-          ${P.git.map(repoCard).join('')}</div>`:''}
-      </div>
-    </div>`;
+const openPath = p => post('/api/open', { path: p }).then(() => toast('shown in Finder')).catch(e => toast(e.message));
+async function devClient(action) {
+  try { toast(action === 'start' ? 'launching the client…' : 'stopping…'); await post(`/api/projects/${PID}/dev-client/${action}`); setTimeout(load, 700); }
+  catch (e) { toast(e.message); }
 }
-function bigBtn(st,spec){
-  const running=st&&(st.status==='running'||st.status==='external');
-  const label=spec.label||'Run Client';
-  return running
-    ? `<button class="stop" onclick="devClient('stop')">◼ Stop ${label}</button>`
-    : `<button class="primary" onclick="devClient('start')">▶ ${label}</button>`;
+async function serverAct(sid, action) {
+  try { toast(action === 'start' ? 'starting…' : action === 'stop' ? 'stopping…' : 'restarting…'); await post(`/api/projects/${PID}/servers/${sid}/${action}`); setTimeout(load, 700); }
+  catch (e) { toast(e.message); }
 }
-async function devClient(action){
-  try{ toast(action==='start'?'launching client…':'stopping…'); await api(`/api/projects/${PID}/dev-client/${action}`,{method:'POST'}); setTimeout(load,700); }
-  catch(e){ toast(e.message); }
+function openServerPanel(sid, label) {
+  deck.tab('srv:' + PID + ':' + sid, label + ' · server', `${location.origin}/server-panel.html?p=${encodeURIComponent(PID)}&s=${encodeURIComponent(sid)}`);
 }
-async function serverAct(sid,action){
-  try{ toast(action+'ing…'); await api(`/api/projects/${PID}/servers/${sid}/${action}`,{method:'POST'}); setTimeout(load,700); }
-  catch(e){ toast(e.message); }
-}
-function openServerPanel(sid,label){
-  const url=location.origin+'/server-panel.html?p='+encodeURIComponent(PID)+'&s='+encodeURIComponent(sid);
-  if(invoke){ try{ invoke('open_tool',{id:'srv:'+PID+':'+sid,name:label+' · server',url}); }catch(e){ toast('open failed'); } }
-  else window.open(url,'_blank');
-}
-async function openSite(i){
-  try{
-    const list = P.sites && P.sites.length ? P.sites : (P.site ? [P.site] : []);
-    const s = list[i||0]; if(!s) return;
-    let url=s.url;
+async function openSite(i) {
+  try {
+    const s = sites()[i || 0]; if (!s) return;
+    let url = s.url;
     // The gateway answers once the dev server takes connections; a tab opened
     // sooner stays blank. If it never comes up, show its log instead.
-    if(s.dev){ toast('starting the site…');
-      try{ const j=await api(`/api/projects/${PID}/site/start/${i||0}`,{method:'POST'}); url=j.url||url; }
-      catch(e){ toast(e.message); return openSiteLog(i); } }
-    if(invoke){ try{ await invoke('open_tool',{id:'site:'+PID+':'+(i||0),name:s.name||(P.name+' site'),url}); }catch(e){ toast('open failed'); } } else window.open(url,'_blank'); }
-  catch(e){ toast(e.message); }
+    if (s.dev) { toast('starting the site…');
+      try { const j = await post(`/api/projects/${PID}/site/start/${i || 0}`); url = j.url || url; }
+      catch (e) { toast(e.message); return openSiteLog(i); } }
+    await deck.tab('site:' + PID + ':' + (i || 0), s.name || (P.name + ' site'), url);
+  } catch (e) { toast(e.message); }
 }
-function openSiteLog(i){
-  const list = P.sites && P.sites.length ? P.sites : (P.site ? [P.site] : []);
-  const s = list[i||0]; if(!s) return;
-  const url=location.origin+'/server-panel.html?p='+encodeURIComponent(PID)+'&site='+(i||0);
-  if(invoke){ try{ invoke('open_tool',{id:'sitelog:'+PID+':'+(i||0),name:(s.name||P.name+' site')+' · log',url}); }catch(e){ toast('open failed'); } }
-  else window.open(url,'_blank');
+function openSiteLog(i) {
+  const s = sites()[i || 0]; if (!s) return;
+  deck.tab('sitelog:' + PID + ':' + (i || 0), (s.name || P.name + ' site') + ' · log', `${location.origin}/server-panel.html?p=${encodeURIComponent(PID)}&site=${i || 0}`);
 }
-async function generate(){
-  try{ toast('building… (check the jar in a moment)'); await api(`/api/projects/${PID}/build`,{method:'POST'}); setTimeout(load,3000); }
-  catch(e){ toast(e.message); }
+async function generate() {
+  try { toast('building… check the jar in a moment'); await post(`/api/projects/${PID}/build`); setTimeout(load, 3000); }
+  catch (e) { toast(e.message); }
 }
-async function openModLab(){
-  const url=location.origin+'/modlab.html?p='+encodeURIComponent(PID);
-  if(invoke){ try{ await invoke('open_tool',{id:'v2-modlab',name:'Mod Lab',url}); }catch(e){ toast('open failed: '+e); } }
-  else location.href=url;
-}
-async function openTool(id){
-  const t=TOOLS.find(x=>x.id===id); if(!t) return;
-  if(!t.url){ try{await api(`/api/tools/${id}/start`,{method:'POST'});toast('started');setTimeout(load,600);}catch(e){toast(e.message);} return; }
-  if(t.status!=='running'&&t.status!=='external'){
-    try{ await api(`/api/tools/${id}/start`,{method:'POST'}); }catch(e){ return toast('start failed: '+e.message); }
+// Mod Lab is one of Deck's pages: beside the rail, never a tab of its own.
+function openModLab() { deck.go('modlab?p=' + encodeURIComponent(PID)); }
+async function openTool(id) {
+  const t = TOOLS.find(x => x.id === id); if (!t) return;
+  if (!t.url) { try { await post(`/api/tools/${id}/start`); toast('started'); setTimeout(load, 600); } catch (e) { toast(e.message); } return; }
+  if (t.status !== 'running' && t.status !== 'external') {
+    try { await post(`/api/tools/${id}/start`); } catch (e) { return toast('start failed: ' + e.message); }
   }
   // open only once its page answers: a tab opened sooner stays blank
-  if(t.status!=='external'){ toast('starting '+t.name+'…'); try{ await api(`/api/tools/${id}/ready`); }catch(e){ setTimeout(load,500); return toast(e.message); } }
-  if(invoke){ try{ await invoke('open_tool',{id:t.id,name:t.name,url:t.url}); }catch(e){ toast('open failed: '+e); } }
-  else window.open(t.url,'_blank');
-  setTimeout(load,500);
+  if (t.status !== 'external') { toast('starting ' + t.name + '…'); try { await api(`/api/tools/${id}/ready`); } catch (e) { setTimeout(load, 500); return toast(e.message); } }
+  await deck.tab(t.id, t.name, t.url);
+  setTimeout(load, 500);
 }
-async function stopTool(id){ try{ await api(`/api/tools/${id}/stop`,{method:'POST'}); setTimeout(load,500); }catch(e){ toast(e.message); } }
-async function ship(btn){
-  if(btn && btn.dataset.armed!=='1'){ btn.dataset.armed='1'; btn.textContent='Confirm ship ✓'; btn.classList.add('stop');
-    setTimeout(()=>{ if(btn){ btn.dataset.armed='0'; btn.textContent='Ship a delivery →'; btn.classList.remove('stop'); } },4000); return; }
-  try{ toast('shipping… building + staging'); const j=await api(`/api/projects/${PID}/deliver`,{method:'POST'});
-    toast('shipped ✓ · '+(j.notes||[]).join(' · ')); setTimeout(load,1500);
-  }catch(e){ toast('ship failed: '+e.message); }
+async function stopTool(id) { try { await post(`/api/tools/${id}/stop`); setTimeout(load, 500); } catch (e) { toast(e.message); } }
+async function ship(btn) {
+  if (btn && btn.dataset.armed !== '1') { btn.dataset.armed = '1'; btn.textContent = 'Sure? Ship it'; btn.classList.add('armed');
+    setTimeout(() => { if (btn) { btn.dataset.armed = '0'; btn.textContent = 'Ship a delivery'; btn.classList.remove('armed'); } }, 4000); return; }
+  try { toast('shipping: building and staging…'); const j = await post(`/api/projects/${PID}/deliver`);
+    toast('shipped · ' + (j.notes || []).join(' · ')); setTimeout(load, 1500);
+  } catch (e) { toast('ship failed: ' + e.message); }
 }
-async function recap(){
-  try{ toast('writing recap…'); const j=await api('/api/recap',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({project:PID,since:'2 hours ago'})});
-    toast(j.empty?'nothing changed to recap':'recap → today\'s daily ✓'); }
-  catch(e){ toast('recap failed: '+e.message); }
+async function recap() {
+  try { toast('writing the recap…'); const j = await post('/api/recap', { project: PID, since: '2 hours ago' });
+    toast(j.empty ? 'nothing changed to recap' : "recap added to today's daily"); }
+  catch (e) { toast('recap failed: ' + e.message); }
 }
-// ---- commit dialog (pick files + auto-suggested message) ----
-let cmRepo=null, cmFiles=[];
-async function openCommit(repo){
-  cmRepo=repo;
-  try{ const j=await api(`/api/projects/${PID}/git/status?repo=`+encodeURIComponent(repo));
-    cmFiles=j.files||[];
-    $('#cm-repo').textContent='Commit to '+repo.split('/').pop();
-    $('#cm-count').textContent=cmFiles.length+' changed file'+(cmFiles.length===1?'':'s');
-    $('#cm-files').innerHTML=cmFiles.map((f,i)=>`<label class="cfile"><input type="checkbox" checked data-i="${i}"><span class="k ${f.kind}">${f.kind}</span><span class="p" title="${esc(f.path)}">${esc(f.path)}</span></label>`).join('')||'<div class="empty">nothing to commit</div>';
-    $('#cm-msg').value=j.suggested||'';
-    $('#commitModal').classList.add('show'); setTimeout(()=>$('#cm-msg').focus(),40);
-  }catch(e){ toast(e.message); }
+// ---- the commit dialog: pick files, a suggested message
+let cmRepo = null, cmFiles = [];
+async function openCommit(repo) {
+  cmRepo = repo;
+  try { const j = await api(`/api/projects/${PID}/git/status?repo=` + encodeURIComponent(repo));
+    cmFiles = j.files || [];
+    $('#cm-repo').textContent = 'Commit to ' + repo.split('/').pop();
+    $('#cm-count').textContent = cmFiles.length + ' changed file' + (cmFiles.length === 1 ? '' : 's');
+    $('#cm-files').innerHTML = cmFiles.map((f, i) => `<label class="cfile"><input type="checkbox" checked data-i="${i}"><span class="k ${esc(f.kind)}">${esc(f.kind)}</span><span class="p" title="${esc(f.path)}">${esc(f.path)}</span></label>`).join('') || '<div class="empty">Nothing to commit.</div>';
+    $('#cm-msg').value = j.suggested || '';
+    $('#commitModal').classList.add('show'); setTimeout(() => $('#cm-msg').focus(), 40);
+  } catch (e) { toast(e.message); }
 }
-function closeCommit(){ $('#commitModal').classList.remove('show'); }
-function toggleAll(){ const cbs=[...document.querySelectorAll('#cm-files input')]; const on=cbs.some(c=>!c.checked); cbs.forEach(c=>c.checked=on); }
-async function doCommit(push){
-  const sel=[...document.querySelectorAll('#cm-files input:checked')].map(c=>cmFiles[+c.dataset.i].path);
-  const msg=($('#cm-msg').value||'').trim();
-  if(!sel.length) return toast('select at least one file');
-  if(!msg) return toast('write a commit message');
-  try{ toast(push?'committing + pushing…':'committing…');
-    await api(`/api/projects/${PID}/git/commit`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({repo:cmRepo,message:msg,files:sel,push})});
-    closeCommit(); toast(push?'committed + pushed ✓':'committed ✓'); setTimeout(load,700);
-  }catch(e){ toast('commit failed: '+e.message); }
+function closeCommit() { $('#commitModal').classList.remove('show'); }
+function toggleAll() { const cbs = [...document.querySelectorAll('#cm-files input')]; const on = cbs.some(c => !c.checked); cbs.forEach(c => c.checked = on); }
+async function doCommit(push) {
+  const sel = [...document.querySelectorAll('#cm-files input:checked')].map(c => cmFiles[+c.dataset.i].path);
+  const msg = ($('#cm-msg').value || '').trim();
+  if (!sel.length) return toast('select at least one file');
+  if (!msg) return toast('write a commit message');
+  try { toast(push ? 'committing and pushing…' : 'committing…');
+    await post(`/api/projects/${PID}/git/commit`, { repo: cmRepo, message: msg, files: sel, push });
+    closeCommit(); toast(push ? 'committed and pushed' : 'committed'); setTimeout(load, 700);
+  } catch (e) { toast('commit failed: ' + e.message); }
 }
-async function gitAct(repo,action){
-  try{ toast(action+'…'); await api(`/api/projects/${PID}/git/${action}`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({repo})}); toast(action+' ✓'); setTimeout(load,700); }
-  catch(e){ toast(action+' failed: '+e.message); }
+async function gitAct(repo, action) {
+  try { toast(action + '…'); await post(`/api/projects/${PID}/git/${action}`, { repo }); toast(action + ' done'); setTimeout(load, 700); }
+  catch (e) { toast(action + ' failed: ' + e.message); }
 }
-async function addTask(){
-  const inp=$('#newtask'); const text=(inp.value||'').trim(); if(!text) return;
-  try{ const j=await api('/api/tasks',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({op:'add',text,project:P.id})}); TASKS=j.tasks; render(); }catch(e){ toast(e.message); }
+async function addTask() {
+  const inp = $('#newtask'); const text = ((inp && inp.value) || '').trim(); if (!text) return;
+  try { const j = await post('/api/tasks', { op: 'add', text, project: P.id }); TASKS = j.tasks; inp.value = ''; render(); } catch (e) { toast(e.message); }
 }
-async function toggleTask(i){ try{ const j=await api('/api/tasks',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({op:'toggle',index:i})}); TASKS=j.tasks; render(); }catch(e){toast(e.message);} }
-async function delTask(i){ try{ const j=await api('/api/tasks',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({op:'delete',index:i})}); TASKS=j.tasks; render(); }catch(e){toast(e.message);} }
+async function toggleTask(i) { try { const j = await post('/api/tasks', { op: 'toggle', index: i }); TASKS = j.tasks; render(); } catch (e) { toast(e.message); } }
+async function delTask(i) { try { const j = await post('/api/tasks', { op: 'delete', index: i }); TASKS = j.tasks; render(); } catch (e) { toast(e.message); } }
 
-load().catch(e=>{$('#wrap').innerHTML=`<div class="empty">Failed to load project "${PID}": ${e.message}</div>`;});
-setInterval(()=>{ if(P) load().catch(()=>{}); },5000);
+load().catch(e => { $('#wrap').innerHTML = `<div class="empty">Failed to load project "${esc(PID)}": ${esc(e.message)}</div>`; });
+setInterval(() => { if (P && !$('#commitModal').classList.contains('show')) load().catch(() => {}); }, 5000);
 </script>

@@ -152,8 +152,8 @@ describe('the pages open a tab only after the wait', () => {
     const a = body.indexOf(first), b = body.indexOf(then);
     assert.ok(a >= 0 && b > a, `"${first}" comes before "${then}"`);
   };
-  test('workspace: a site', () => before(fn('workspace.html', 'openSite'), '/site/start/', "invoke('open_tool'"));
-  test('workspace: a tool card', () => before(fn('workspace.html', 'openTool'), '/ready`', "invoke('open_tool'"));
+  test('workspace: a site', () => before(fn('workspace.html', 'openSite'), '/site/start/', 'deck.tab('));
+  test('workspace: a tool card', () => before(fn('workspace.html', 'openTool'), '/ready`', 'deck.tab('));
   test('home: a tool', () => before(fn('index.html', 'openToolById'), "/ready'", 'deck.tab('));
   test('home: a site of the main project', () => before(fn('index.html', 'openSite'), '/site/start/', 'deck.tab(`site:'));
 });

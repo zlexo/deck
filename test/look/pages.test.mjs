@@ -185,3 +185,59 @@ describe("the home tab: Deck's pages and projects beside the rail", { skip }, ()
     } finally { await p.close(); }
   });
 });
+
+describe('the project page', { skip }, () => {
+  let gw;
+  // Mod Lab is a stub on this branch (no /api/modlab), so the page is told a
+  // bench exists, to show its Mod Lab button.
+  const BENCH = `(() => { const f = window.fetch; window.fetch = (u, o) => String(u).endsWith('/api/modlab')
+    ? Promise.resolve(new Response(JSON.stringify({ benches: [{ project: 'demo' }] }), { headers: { 'content-type': 'application/json' } })) : f(u, o); })();`;
+  before(async () => {
+    gw = await gateway(owner, {
+      tools: [{ id: 'solo', name: 'Solo tool', group: 'Solo', cmd: ['true'] }],
+      projects: [
+        { id: 'demo', name: 'Demo', color: '#f472b6', repos: [], sites: [
+          { name: 'Home page', url: 'https://demo.example', state: 'live', stateKind: 'live' },
+          { name: 'Studio', url: 'http://localhost:5999', state: 'local', cta: 'Open Studio', dev: { port: 5999, cmd: ['true'], cwd: '/tmp' } },
+          { name: 'Shop', url: 'http://localhost:5998', state: 'not deployed', stateKind: 'off', dev: { port: 5998, cmd: ['true'], cwd: '/tmp' } }] },
+        { id: 'client', name: 'Client', repos: [], devClient: { label: 'Run Client', cmd: ['true'], cwd: '/tmp' }, sites: [{ name: 'Site', url: 'http://localhost:5997' }] },
+        { id: 'solo', name: 'Solo', match: ['Solo'], repos: [] },
+      ],
+    });
+  });
+
+  test('beside the rail, its Mod Lab button opens Mod Lab beside the rail too', async () => {
+    const p = await browser.page(`${gw.origin}/#/p/demo`, { width: 1280, height: 774, init: [FAKE_SHELL, BENCH] });
+    try {
+      await p.until(`(() => { const d = document.getElementById('frame').contentDocument; return d && d.querySelector('[data-act="modlab"]'); })()`);
+      assert.equal(await p.evaluate(`getComputedStyle(document.getElementById('frame').contentDocument.querySelector('a.back')).display`), 'none', 'no way back to draw: the rail is there');
+      await p.evaluate(`document.getElementById('frame').contentDocument.querySelector('[data-act="modlab"]').click()`);
+      await p.until(`document.getElementById('frame').getAttribute('src') === '/modlab.html?p=demo'`);
+      assert.equal(await p.evaluate('location.hash'), '#/modlab?p=demo');
+      assert.deepEqual(await p.evaluate(`window.__shell.calls.filter(c => c[0] === 'open_tool')`), []);
+    } finally { await p.close(); }
+  });
+
+  test('as a tab of its own, Mod Lab brings the home tab forward instead of opening a tab', async () => {
+    const p = await browser.page(`${gw.origin}/workspace.html?p=demo`, { width: 1280, height: 774, init: [FAKE_SHELL, BENCH] });
+    try {
+      await p.until(`document.querySelector('[data-act="modlab"]')`);
+      assert.notEqual(await p.evaluate(`getComputedStyle(document.querySelector('a.back')).display`), 'none', 'a way back to Deck');
+      await p.evaluate(`document.querySelector('[data-act="modlab"]').click()`);
+      await p.until(`window.__shell.emits.some(e => e[0] === 'deck:go')`);
+      assert.deepEqual(await p.evaluate(`window.__shell.calls.filter(c => c[0] !== 'get_tabs')`), [['activate', { target: 'deck' }]]);
+      assert.deepEqual(await p.evaluate(`window.__shell.emits.find(e => e[0] === 'deck:go')[1]`), { route: 'modlab?p=demo' });
+    } finally { await p.close(); }
+  });
+
+  test('the main Open: the site being built, else the dev client, else the only tool', async () => {
+    const label = async id => {
+      const p = await browser.page(`${gw.origin}/workspace.html?p=${id}`, { width: 1280, height: 774, init: [FAKE_SHELL] });
+      try { return await p.until(`(() => { const b = document.querySelector('.ph .acts .btn.primary'); return b && b.textContent.trim(); })()`); }
+      finally { await p.close(); }
+    };
+    assert.equal(await label('demo'), 'Open Studio', 'the local site Deck runs, not the live one or the one not deployed');
+    assert.equal(await label('client'), 'Run Client', 'a dev client comes first');
+    assert.equal(await label('solo'), 'Open Solo tool', 'a one-tool project opens its tool');
+  });
+});
