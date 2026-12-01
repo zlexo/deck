@@ -4,6 +4,8 @@
 //   "chrome"  — the top tab bar (:8800/chrome.html). Always visible, 46px tall,
 //               full width, stacked last so it floats on top. Owns tab switching
 //               + closing; talks to this shell via invoke + the "tabs:changed" event.
+//               While a tool's tab is open it is 90px tall: the lower 44px are
+//               Deck's strip for that tool (layout.rs).
 //   "deck"    — the dashboard (:8800). The "home" tab. Fills the whole area below
 //               the chrome bar when active; parked at 0×0 when a tool tab is up.
 //   "tool0..N"— a POOL of tool webviews. Each open tool claims one and KEEPS it,
@@ -23,6 +25,7 @@
 // the run loop at the bottom says why Exit stops them too.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod layout;
 mod terminate;
 
 use std::io::{Read, Write};
@@ -35,13 +38,13 @@ use std::time::{Duration, Instant};
 use tauri::utils::config::Color;
 use tauri::{Emitter, LogicalPosition, LogicalSize, Manager, WebviewUrl};
 
-/// Deck's own page background (--bg: #0a0d12). A webview that has been created
-/// or navigated but has not painted yet shows its base colour, and the platform
-/// default is WHITE — that is the flash when a tool tab is opened for the first
-/// time. Matching the app makes the unpainted frame indistinguishable.
-const BG: Color = Color(10, 13, 18, 255);
+/// Deck's own page background (Night Navy, --navy: #0a101f). A webview that has
+/// been created or navigated but has not painted yet shows its base colour, and
+/// the platform default is WHITE: that is the flash when a tool tab is opened
+/// for the first time. Matching the app makes the unpainted frame invisible.
+const BG: Color = Color(10, 16, 31, 255);
 
-const CHROME_H: f64 = 46.0; // height of the top tab bar (squared UI, flat buttons)
+use layout::CHROME_H;
 const POOL: usize = 8; // how many tools can stay open as live tabs at once
 
 /// The gateway's port. PORT is the variable the gateway itself reads, and the
@@ -61,6 +64,9 @@ fn gateway_url() -> String {
 struct Tab {
     id: String,
     name: String,
+    url: String,
+    /// The page is not Deck's: the tab bar draws the strip above it.
+    strip: bool,
 }
 
 struct Tabs {
@@ -86,7 +92,7 @@ fn tabs_json(t: &Tabs) -> serde_json::Value {
         .order
         .iter()
         .filter_map(|&i| t.slots[i].as_ref())
-        .map(|tab| serde_json::json!({ "id": tab.id, "name": tab.name }))
+        .map(|tab| serde_json::json!({ "id": tab.id, "name": tab.name, "url": tab.url, "strip": tab.strip }))
         .collect();
     serde_json::json!({ "tabs": tabs, "active": t.active })
 }
@@ -100,46 +106,43 @@ fn emit_tabs(app: &tauri::AppHandle) {
     let _ = app.emit("tabs:changed", payload);
 }
 
-/// Size every webview for the current active tab: chrome across the top, the
-/// active content webview filling the area below it, everything else parked 0×0.
+/// Size every webview for the current active tab (layout::frames): the chrome
+/// across the top (with the strip under it for a tool's tab), the active content
+/// webview filling the area below it, everything else hidden.
 /// Last layout applied, so repeated relayout calls that would change nothing
 /// cost nothing. This matters because relayout now runs on Moved and
 /// Focused(true) as well as Resized — Moved fires continuously while a window
 /// is dragged, and without this guard every one of those would call
 /// set_position/set_size/show/hide on every webview and thrash the compositor.
-static LAST_LAYOUT: std::sync::Mutex<Option<(u64, u64, i64, bool)>> = std::sync::Mutex::new(None);
+/// It compares the whole layout, not the active index: a slot can be reused
+/// by a tab of the other kind while the active index stays the same.
+static LAST_LAYOUT: std::sync::Mutex<Option<layout::Layout>> = std::sync::Mutex::new(None);
 
 fn relayout(app: &tauri::AppHandle) {
     let Some(window) = app.get_window("main") else { return };
     let (Ok(size), Ok(scale)) = (window.inner_size(), window.scale_factor()) else { return };
     let size = size.to_logical::<f64>(scale);
-    let content_h = (size.height - CHROME_H).max(0.0);
 
-    let (active_idx, deck_active) = {
+    let frames = {
         let shell = app.state::<Shell>();
         let t = shell.tabs.lock().unwrap();
-        let idx = t
+        // The dashboard shows when "deck" is active, or as a safe fallback if
+        // the active tool id somehow no longer maps to a slot.
+        let active = t
             .slots
             .iter()
             .position(|s| s.as_ref().map_or(false, |tab| tab.id == t.active));
-        // Show the dashboard when "deck" is active, or as a safe fallback if the
-        // active tool id somehow no longer maps to a slot.
-        (idx, idx.is_none())
+        let strips: Vec<bool> = t.slots.iter().map(|s| s.as_ref().map_or(false, |tab| tab.strip)).collect();
+        layout::frames(size.width.round(), size.height.round(), active, &strips)
     };
 
     // Cheap early-out when nothing that affects layout has changed.
     {
-        let key = (
-            size.width.round() as u64,
-            size.height.round() as u64,
-            active_idx.map(|i| i as i64).unwrap_or(-1),
-            deck_active,
-        );
         let mut last = LAST_LAYOUT.lock().unwrap();
-        if *last == Some(key) {
+        if last.as_ref() == Some(&frames) {
             return;
         }
-        *last = Some(key);
+        *last = Some(frames.clone());
     }
 
     // Visibility is the only thing that changes between tabs. Geometry is kept
@@ -155,18 +158,18 @@ fn relayout(app: &tauri::AppHandle) {
     // nothing painted, which is the flash.
     let mut to_hide = Vec::new();
     for (label, wv) in app.webviews() {
-        let (visible, pos, dim) = if label == "chrome" {
-            (true, (0.0, 0.0), (size.width, CHROME_H))
+        let f = if label == "chrome" {
+            frames.chrome
         } else if label == "deck" {
-            (deck_active, (0.0, CHROME_H), (size.width, content_h))
-        } else if let Some(i) = label.strip_prefix("tool").and_then(|n| n.parse::<usize>().ok()) {
-            (Some(i) == active_idx, (0.0, CHROME_H), (size.width, content_h))
+            frames.deck
+        } else if let Some(f) = label.strip_prefix("tool").and_then(|n| n.parse::<usize>().ok()).and_then(|i| frames.tools.get(i)) {
+            *f
         } else {
             continue;
         };
-        let _ = wv.set_position(LogicalPosition::new(pos.0, pos.1));
-        let _ = wv.set_size(LogicalSize::new(dim.0, dim.1));
-        if visible {
+        let _ = wv.set_position(LogicalPosition::new(f.x, f.y));
+        let _ = wv.set_size(LogicalSize::new(f.w, f.h));
+        if f.visible {
             let _ = wv.show();
         } else {
             to_hide.push(wv);
@@ -210,7 +213,8 @@ fn open_tool(app: tauri::AppHandle, id: String, name: String, url: String) -> Re
                 evict = Some(old);
                 old
             };
-            t.slots[idx] = Some(Tab { id: id.clone(), name });
+            let strip = layout::has_strip(&url, port());
+            t.slots[idx] = Some(Tab { id: id.clone(), name, url: url.clone(), strip });
             t.order.push(idx);
             t.active = id;
             navigate = Some((idx, url));
@@ -285,6 +289,21 @@ fn close_tool(app: tauri::AppHandle, id: String) -> Result<(), String> {
 #[tauri::command]
 fn reload_all(app: tauri::AppHandle) -> Result<(), String> {
     for (_label, wv) in app.webviews() {
+        let _ = wv.eval("window.location.reload()");
+    }
+    Ok(())
+}
+
+/// Reload one tab's page: the strip's Restart, once the tool answers again.
+/// Tool webviews have no IPC of their own, so the shell reloads them.
+#[tauri::command]
+fn reload_tool(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    let slot = {
+        let shell = app.state::<Shell>();
+        let t = shell.tabs.lock().unwrap();
+        t.slots.iter().position(|s| s.as_ref().map_or(false, |x| x.id == id))
+    };
+    if let Some(wv) = slot.and_then(|i| app.webviews().get(&format!("tool{i}")).cloned()) {
         let _ = wv.eval("window.location.reload()");
     }
     Ok(())
@@ -621,7 +640,7 @@ fn main() {
             shutdown: Once::new(),
             quitting: AtomicBool::new(false),
         })
-        .invoke_handler(tauri::generate_handler![open_tool, close_tool, activate, get_tabs, reload_all])
+        .invoke_handler(tauri::generate_handler![open_tool, close_tool, activate, get_tabs, reload_all, reload_tool])
         .setup(|app| {
             let handle = app.handle().clone();
             if !terminate::install(&handle) {

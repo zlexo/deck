@@ -85,6 +85,12 @@ const row = (await get('/api/tools')).body.tools.find(x => x.id === 'no-command'
 if (row?.status !== 'stopped') fail(`a command that could not start reads as ${row?.status}`);
 const badges = await get('/api/badges');
 if (badges.status !== 200) fail(`/api/badges answered ${badges.status}`);
+// Every page's look comes from the gateway too: a bundle that cannot serve it
+// shows each page as bare HTML.
+for (const [p, type] of [['/deck.css', /^text\/css/], ['/deck.js', /^text\/javascript/], ['/fonts/unbounded-latin-900-normal.woff2', /^font\/woff2$/]]) {
+  const r = await fetch(`http://127.0.0.1:${port}${p}`);
+  if (r.status !== 200 || !type.test(r.headers.get('content-type') || '')) fail(`${p} answered ${r.status} (${r.headers.get('content-type')})`);
+}
 const extra = (process.env.CHECK_ROUTES || '').split(',').filter(Boolean);
 for (const r of extra) {
   const res = await get(r);

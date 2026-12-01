@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reload-tool"
+description = "Enables the reload_tool command without any pre-configured scope."
+commands.allow = ["reload_tool"]
+
+[[permission]]
+identifier = "deny-reload-tool"
+description = "Denies the reload_tool command without any pre-configured scope."
+commands.deny = ["reload_tool"]

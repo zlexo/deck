@@ -10,6 +10,8 @@
     "allow-open-tool",
     "allow-close-tool",
     "allow-activate",
-    "allow-get-tabs"
+    "allow-get-tabs",
+    "allow-reload-all",
+    "allow-reload-tool"
   ]
 }
