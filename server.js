@@ -556,7 +556,9 @@ async function procStatus(key, spec, allTools) {
 const serverSpecs = p => p.servers || (p.server ? [{ id: 'server', ...p.server }] : []);
 async function assembleProject(p, allManifests, { full } = {}) {
   const tools = toolsForProject(p, allManifests).map(m => m.id);
-  const base = { id: p.id, name: p.name, iconSvg: p.iconSvg || '', color: p.color || '#6d8bff', description: p.description || '', toolCount: tools.length, delivery: !!p.delivery, tags: p.tags || [], category: p.category || null };
+  // `tools` in the list too: the tab bar and the rail tell a tool's project
+  // and count a project's running tools from it.
+  const base = { id: p.id, name: p.name, iconSvg: p.iconSvg || '', color: p.color || '#6d8bff', description: p.description || '', toolCount: tools.length, tools, delivery: !!p.delivery, tags: p.tags || [], category: p.category || null };
   if (!full) return base;
   const specs = serverSpecs(p);
   const [devClient, artifacts, servers] = await Promise.all([
