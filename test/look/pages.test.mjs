@@ -103,3 +103,85 @@ describe('the tab bar', { skip }, () => {
     } finally { await p.close(); }
   });
 });
+
+describe("the home tab: Deck's pages and projects beside the rail", { skip }, () => {
+  let gw;
+  before(async () => {
+    gw = await gateway(owner, {
+      projects: [{ id: 'demo', name: 'Demo', color: '#f472b6', repos: [] }, { id: 'other', name: 'Other', color: '#38e1ff', repos: [] }],
+    });
+  });
+  const home = (hash = '') => browser.page(`${gw.origin}/${hash}`, { width: 1280, height: 774, init: [FAKE_SHELL] });
+  const ready = p => p.until(`document.querySelectorAll('.ritem[data-pid]').length === 2`);
+  const opened = p => p.evaluate(`window.__shell.calls.filter(c => c[0] === 'open_tool')`);
+
+  test('a page chosen in the rail loads beside it in the home tab, never as a tab of its own', async () => {
+    const p = await home();
+    try {
+      await ready(p);
+      const TITLES = { reviews: 'Reviews', apps: 'Apps', ci: 'CI', claude: 'Claude', vault: 'Vault' };
+      for (const [name, title] of Object.entries(TITLES)) {
+        await p.evaluate(`document.querySelector('.pg[data-page="${name}"]').click()`);
+        await p.until(`document.getElementById('frame').getAttribute('src') === '/${name}.html' && document.getElementById('frame').contentDocument.title === '${title}'`);
+        assert.equal(await p.evaluate('location.hash'), '#/' + name, 'the address says so, for a reload');
+        assert.equal(await p.evaluate(`document.querySelector('.pg[data-page="${name}"]').classList.contains('on')`), true, `${name} is marked in the rail`);
+        assert.equal(await p.evaluate(`document.getElementById('today').hidden`), true);
+      }
+      const box = await p.evaluate(`(() => { const f = document.getElementById('frame').getBoundingClientRect(), r = document.getElementById('rail').getBoundingClientRect(); return { left: f.left, rail: r.right, width: f.width }; })()`);
+      assert.equal(box.left, box.rail, 'the page starts where the rail ends');
+      assert.ok(box.width >= 1000, `and takes the rest: ${box.width}`);
+      assert.deepEqual(await opened(p), [], 'no page opened as a tab');
+      await p.evaluate(`document.getElementById('todaylink').click()`);
+      await p.until(`!document.getElementById('today').hidden`);
+      assert.equal(await p.evaluate(`document.getElementById('frame').getAttribute('src')`), 'about:blank', 'a page left behind is unloaded (pages poll)');
+      assert.deepEqual(p.errors, []);
+    } finally { await p.close(); }
+  });
+
+  test('a project chosen in the rail opens beside it and the tab bar hears which; ⌘-click or a middle click opens it as its own tab', async () => {
+    const p = await home();
+    try {
+      await ready(p);
+      await p.evaluate(`document.querySelector('.ritem[data-pid="demo"]').click()`);
+      await p.until(`document.getElementById('frame').getAttribute('src') === '/workspace.html?p=demo'`);
+      assert.equal(await p.evaluate(`document.querySelector('.ritem[data-pid="demo"]').classList.contains('on')`), true);
+      const told = await p.evaluate(`window.__shell.emits.filter(e => e[0] === 'deck:home').map(e => e[1].project && e[1].project.id)`);
+      assert.equal(told[told.length - 1], 'demo', 'deck:home names the project for the focus timer');
+      assert.deepEqual(await opened(p), []);
+      await p.evaluate(`document.querySelector('.ritem[data-pid="other"]').dispatchEvent(new MouseEvent('click', { metaKey: true, bubbles: true, cancelable: true }))`);
+      await p.evaluate(`document.querySelector('.ritem[data-pid="other"]').dispatchEvent(new MouseEvent('auxclick', { button: 1, bubbles: true, cancelable: true }))`);
+      const tabs = await opened(p);
+      assert.equal(tabs.length, 2);
+      for (const [, a] of tabs) assert.deepEqual(a, { id: 'proj:other', name: 'Other', url: `${gw.origin}/workspace.html?p=other` });
+      assert.equal(await p.evaluate('location.hash'), '#/p/demo', 'the home tab stays where it was');
+    } finally { await p.close(); }
+  });
+
+  test('another tab asking for a page (deck:go) brings it up here, and a reload keeps the view', async () => {
+    const p = await home();
+    try {
+      await ready(p);
+      await p.evaluate(`window.__shell.fire('deck:go', { route: 'reviews' })`);
+      await p.until(`document.getElementById('frame').getAttribute('src') === '/reviews.html'`);
+      await p.evaluate(`location.hash = '#/claude'`);
+      await p.reload();
+      await ready(p);
+      await p.until(`document.getElementById('frame').getAttribute('src') === '/claude.html'`);
+      assert.equal(await p.evaluate(`document.querySelector('.pg[data-page="claude"]').classList.contains('on')`), true);
+    } finally { await p.close(); }
+  });
+
+  test('⌘K opens the palette, and a page chosen there opens beside the rail', async () => {
+    const p = await home();
+    try {
+      await ready(p);
+      await p.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true }))`);
+      await p.until(`document.getElementById('pal').classList.contains('show')`);
+      await p.evaluate(`(() => { const q = document.getElementById('palq'); q.value = 'claude'; q.dispatchEvent(new Event('input')); })()`);
+      await p.evaluate(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
+      await p.until(`document.getElementById('frame').getAttribute('src') === '/claude.html'`);
+      assert.equal(await p.evaluate(`document.getElementById('pal').classList.contains('show')`), false);
+      assert.deepEqual(await opened(p), []);
+    } finally { await p.close(); }
+  });
+});

@@ -557,8 +557,14 @@ const serverSpecs = p => p.servers || (p.server ? [{ id: 'server', ...p.server }
 async function assembleProject(p, allManifests, { full } = {}) {
   const tools = toolsForProject(p, allManifests).map(m => m.id);
   // `tools` in the list too: the tab bar and the rail tell a tool's project
-  // and count a project's running tools from it.
-  const base = { id: p.id, name: p.name, iconSvg: p.iconSvg || '', color: p.color || '#6d8bff', description: p.description || '', toolCount: tools.length, tools, delivery: !!p.delivery, tags: p.tags || [], category: p.category || null };
+  // and count a project's running tools from it. `live`: the servers and the
+  // dev client Deck started for it that still run, read from memory (no port
+  // probes, so the list stays cheap; a server that is a tool counts as the tool).
+  const live = [
+    ...serverSpecs(p).filter(s => !s.toolId && alive(procs[`proj:${p.id}:server:${s.id}`])).map(s => ({ kind: 'server', id: s.id, label: s.label || s.id })),
+    ...(p.devClient && !p.devClient.toolId && alive(procs[`proj:${p.id}:devclient`]) ? [{ kind: 'client', label: (p.devClient.label || 'Run Client').replace(/^Run /, '') }] : []),
+  ];
+  const base = { id: p.id, name: p.name, iconSvg: p.iconSvg || '', color: p.color || '#6d8bff', description: p.description || '', toolCount: tools.length, tools, live, delivery: !!p.delivery, tags: p.tags || [], category: p.category || null };
   if (!full) return base;
   const specs = serverSpecs(p);
   const [devClient, artifacts, servers] = await Promise.all([
@@ -983,7 +989,7 @@ async function handle(req, res) {
           if (g.dirty) items.push({ project: p.id, name: p.name, color: d.color, kind: 'dirty', sev: 1, text: `${g.name}: ${g.dirty} uncommitted` });
         }
         const jar = d.artifacts && d.artifacts.jar;
-        if (jar && jar.stale && jar.stale.sourceNewer) items.push({ project: p.id, name: p.name, color: d.color, kind: 'stale', sev: 3, text: `jar ${jar.stale.days}d stale — source newer` });
+        if (jar && jar.stale && jar.stale.sourceNewer) items.push({ project: p.id, name: p.name, color: d.color, kind: 'stale', sev: 3, text: `jar ${jar.stale.days}d stale: the source is newer` });
       }
       items.sort((a, b) => b.sev - a.sev);
       return json(res, 200, { items });

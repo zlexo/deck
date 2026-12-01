@@ -82,7 +82,16 @@ export async function launch() {
     await send('Emulation.setFocusEmulationEnabled', { enabled: true });
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     for (const source of [].concat(init)) await send('Page.addScriptToEvaluateOnNewDocument', { source });
-    const go = async u => { const loaded = next('Page.loadEventFired'); await send('Page.navigate', { url: u }); await loaded; };
+    // A load that never comes (a change of the #hash alone is not a load)
+    // fails the test instead of hanging it.
+    const loadOf = async (start, what) => {
+      const loaded = next('Page.loadEventFired');
+      await start();
+      let timer;
+      await Promise.race([loaded, new Promise((_, j) => { timer = setTimeout(() => j(new Error(`no load event for ${what} in 15 s`)), 15000); })]).finally(() => clearTimeout(timer));
+    };
+    const go = u => loadOf(() => send('Page.navigate', { url: u }), u);
+    const reload = () => loadOf(() => send('Page.reload'), 'a reload');
     await go(url);
     const evaluate = async (expression) => {
       const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
@@ -105,7 +114,7 @@ export async function launch() {
     };
     const resize = (w, h, dpr = 1) => send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dpr, mobile: false });
     const close = async () => { try { ws.close(); } catch {} await fetch(`${base}/json/close/${target.id}`).catch(() => {}); };
-    return { send, evaluate, until, go, shot, resize, close, errors, console: console_ };
+    return { send, evaluate, until, go, reload, shot, resize, close, errors, console: console_ };
   }
 
   // Chrome and all its helpers: SIGTERM to the group, then SIGKILL to what is

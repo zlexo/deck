@@ -63,5 +63,22 @@
     return d.toDateString() === now.toDateString() ? t : `${d.getDate()} ${MON[d.getMonth()]} ${t}`;
   }
 
-  window.deck = { api, post, send, esc, toast, go, tab, when, invoke, events, embedded: !!home };
+  // A project's main Open, from its full detail (/api/projects/<id>): the dev
+  // client's Run when it has one; else the first site Deck runs locally that
+  // is neither live nor off (the thing being built), else its first site;
+  // else its only tool. Null when there is nothing to open.
+  function mainOpen(p) {
+    if (!p) return null;
+    if (p.devClientSpec) return { kind: 'client', label: p.devClientSpec.label || 'Run Client' };
+    const sites = p.sites && p.sites.length ? p.sites : p.site ? [p.site] : [];
+    const work = sites.findIndex(s => s.dev && s.stateKind !== 'live' && s.stateKind !== 'off');
+    const i = work >= 0 ? work : sites.length ? 0 : -1;
+    if (i >= 0) return { kind: 'site', index: i, label: sites[i].cta || 'Open ' + (sites[i].name || 'site') };
+    if ((p.tools || []).length === 1) return { kind: 'tool', id: p.tools[0], label: 'Open' };
+    return null;
+  }
+  const sitesOf = p => p && p.sites && p.sites.length ? p.sites : p && p.site ? [p.site] : [];
+  const host = u => String(u || '').replace(/^https?:\/\//, '').replace(/\/$/, '');
+
+  window.deck = { api, post, send, esc, toast, go, tab, when, mainOpen, sitesOf, host, invoke, events, embedded: !!home };
 })();
