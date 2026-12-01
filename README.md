@@ -141,6 +141,8 @@ The one place Deck calls Claude, with two routes:
 left, then your login), `api` or `cli`. The Claude page shows which route
 answers right now and every call either route made.
 
+![The Claude page beside the rail: this month's spend against the caps, the route that answers now, the Claude Code login's state, and the keys](docs/media/claude.jpg)
+
 ### Apps from GitHub
 
 Tools can live in their own repos. Tag a repo `deck-app` and give it a
@@ -171,6 +173,8 @@ markdown notes on your Mac that every Claude Code session reads before it acts
 and writes into as it works: the board of what is in flight, a note per
 project with its decisions, a line per day. Deck keeps it in git and pushes it
 only to a private GitHub repo.
+
+![The Vault page beside the rail: the vault's folder, Claude Code's connection with auto memory in the vault, and the board as columns](docs/media/vault.jpg)
 
 **Create or adopt.** Create on the Vault page copies a starter vault into
 Deck's data folder, `~/Library/Application Support/Deck/vault` (not synced to
