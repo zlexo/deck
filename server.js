@@ -640,6 +640,20 @@ async function handle(req, res) {
         return res.end(fs.readFileSync(f));
       }
     }
+    // The look every page shares: public/deck.css, public/deck.js and the
+    // fonts in public/fonts (Deck runs offline, so nothing comes from a font
+    // service). Flat names only, as with the icons: basename() keeps a request
+    // inside its folder. The stylesheet and script are read live like the
+    // pages; a font never changes under its name.
+    if (req.method === 'GET' && /^\/([\w.-]+\.(css|js)|fonts\/[\w.-]+\.woff2)$/.test(u.pathname)) {
+      const font = u.pathname.startsWith('/fonts/');
+      const f = path.join(ROOT, 'public', ...(font ? ['fonts'] : []), path.basename(u.pathname));
+      const type = { '.css': 'text/css; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.woff2': 'font/woff2' }[path.extname(f)];
+      if (fs.existsSync(f) && fs.statSync(f).isFile()) {
+        res.writeHead(200, { 'content-type': type, 'cache-control': font ? 'max-age=86400' : 'no-store, no-cache, must-revalidate' });
+        return res.end(fs.readFileSync(f));
+      }
+    }
 
     // Who am I, and am I older than the checkout I'm serving pages from?
     // public/index.html asks, and says so out loud instead of rendering an empty
