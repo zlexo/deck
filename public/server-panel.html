@@ -90,7 +90,10 @@ const PID=q.get('p'), SID=q.get('s');
 // `site=<i>`: a project site's dev server, read only. Deck starts it when the
 // site is opened and has no Stop or console for it, so the panel shows its log.
 const SITE=q.get('site');
-if(SITE!==null) document.querySelector('.cmdrow').style.display='none';
+// `tool=<id>`: a tool's own log, read only (the tool's strip has its Restart
+// and Stop).
+const TOOL=q.get('tool');
+if(SITE!==null||TOOL) document.querySelector('.cmdrow').style.display='none';
 let running=false, startedAt=null, spec=null;
 async function api(u,o){const r=await fetch(u,o);const j=await r.json();if(!r.ok)throw new Error(j.error||'failed');return j}
 function toast(t){const el=$('#toast');el.textContent=t;el.classList.add('show');clearTimeout(toast._t);toast._t=setTimeout(()=>el.classList.remove('show'),2400)}
@@ -98,6 +101,12 @@ const esc=s=>String(s).replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[
 const fmtUp=ms=>{const s=Math.floor((Date.now()-ms)/1000);const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h}h ${m}m`:s<60?s+'s':m+'m'};
 
 async function meta(){
+  if(TOOL){ try{ const [{tools},{projects}]=await Promise.all([api('/api/tools'),api('/api/projects')]);
+      const t=tools.find(x=>x.id===TOOL)||{name:TOOL}; const p=projects.find(x=>(x.tools||[]).includes(TOOL));
+      spec={label:t.name+' · log',cmd:t.cmd,port:(String(t.url||'').match(/:(\d+)/)||[])[1]};
+      if(p&&p.iconSvg) $('#picon').innerHTML=p.iconSvg;
+      $('#sname').textContent=spec.label; $('#ssub').textContent=`${p?p.name+' · ':''}${(t.cmd||[]).join(' ')}${spec.port?' · :'+spec.port:''}`;
+      running=t.status==='running'||t.status==='external'; renderCtl(); }catch{} return; }
   try{ const {project}=await api('/api/projects/'+PID);
     if(SITE!==null){ const list=project.sites&&project.sites.length?project.sites:(project.site?[project.site]:[]);
       const s=list[+SITE]||{}; spec={label:(s.name||project.name+' site')+' · log',cmd:s.dev&&s.dev.cmd,port:s.dev&&s.dev.port}; }
@@ -107,7 +116,7 @@ async function meta(){
   }catch{}
 }
 function renderCtl(){
-  $('#ctl').innerHTML = SITE!==null ? '' : running
+  $('#ctl').innerHTML = SITE!==null||TOOL ? '' : running
     ? `<button class="g" onclick="act('restart')">Restart</button><button class="stop" onclick="act('stop')">Stop</button>`
     : `<button class="start" onclick="act('start')">▶ Start</button>`;
   $('#state').className='state '+(running?'on':'off');
@@ -128,13 +137,14 @@ async function sendCmd(){
   catch(e){ toast(e.message); }
 }
 async function poll(){
-  try{ const j=await api(SITE!==null?`/api/projects/${PID}/site/logs/${SITE}`:`/api/projects/${PID}/servers/${SID}/logs`);
-    running=!!j.running; startedAt=j.startedAt||null;
+  try{ const j=await api(TOOL?`/api/tools/${encodeURIComponent(TOOL)}/logs`:SITE!==null?`/api/projects/${PID}/site/logs/${SITE}`:`/api/projects/${PID}/servers/${SID}/logs`);
+    if(!TOOL){ running=!!j.running; startedAt=j.startedAt||null; }
     const el=$('#console'); const atBottom=el.scrollTop+el.clientHeight>=el.scrollHeight-30;
-    el.innerHTML=(j.logs||[]).map(l=>{ const c=/^>/.test(l)?'in':/WARN|warn/.test(l)?'warnln':/ERROR|Error|Exception|error/.test(l)?'errln':''; return `<span class="${c}">${esc(l)}</span>`; }).join('\n')||(SITE!==null?'(no output: Deck has not started this site since it opened)':'(no output: start the server)');
+    el.innerHTML=(j.logs||[]).map(l=>{ const c=/^>/.test(l)?'in':/WARN|warn/.test(l)?'warnln':/ERROR|Error|Exception|error/.test(l)?'errln':''; return `<span class="${c}">${esc(l)}</span>`; }).join('\n')||(TOOL?'(no output: Deck has not started this tool since it opened)':SITE!==null?'(no output: Deck has not started this site since it opened)':'(no output: start the server)');
     if(atBottom)el.scrollTop=el.scrollHeight;
     renderCtl();
   }catch(e){}
 }
 meta(); poll(); setInterval(poll,1500);
+if(TOOL) setInterval(meta,5000); // its state, from the tool list
 </script>

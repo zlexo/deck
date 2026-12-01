@@ -274,3 +274,129 @@ describe("Deck's other pages beside the rail", { skip }, () => {
     }
   });
 });
+
+describe("the strip above a tool's tab", { skip }, () => {
+  let gw, port, opened, toolTab, siteTab, deckTab;
+  const read = f => { try { return require_fs.readFileSync(f, 'utf8').trim().split('\n').filter(Boolean); } catch { return []; } };
+  let require_fs;
+  before(async () => {
+    require_fs = await import('node:fs');
+    const os = await import('node:os'), path = await import('node:path');
+    const dir = require_fs.mkdtempSync(path.join(os.tmpdir(), 'deck-look-open-'));
+    cleanup.push(() => require_fs.rmSync(dir, { recursive: true, force: true }));
+    opened = path.join(dir, 'opened.txt');
+    const recorder = path.join(dir, 'open.sh');
+    require_fs.writeFileSync(recorder, `#!/bin/sh\necho "$1" >> '${opened}'\n`, { mode: 0o755 });
+    port = await freePort();
+    // A server Deck did not start, on a tool's port: that tool runs "outside Deck".
+    const http = await import('node:http');
+    const outsidePort = await freePort();
+    const outside = http.createServer((q, s) => s.end('outside')).listen(outsidePort, '127.0.0.1');
+    cleanup.push(() => new Promise(r => outside.close(r)));
+    gw = await gateway(owner, {
+      tools: [
+        { id: 'stand', name: 'Stand-in', group: 'Demo', cmd: server(port), url: `http://localhost:${port}`, port, stopGraceMs: 1000 },
+        { id: 'outside', name: 'Outside', group: 'Demo', cmd: ['true'], url: `http://localhost:${outsidePort}`, config: { port: { type: 'number', default: outsidePort } } },
+      ],
+      projects: [{ id: 'demo', name: 'Demo', color: '#f472b6', repos: [], sites: [
+        { name: 'Live site', url: 'https://demo.example/', state: 'live', stateKind: 'live' },
+        { name: 'Studio', url: 'http://localhost:5999', state: 'local', dev: { port: 5999, cmd: ['true'], cwd: '/tmp' } }] }],
+      env: { DECK_OPEN: recorder },
+    });
+    const r = await gw.api('/api/tools/stand/start', 'POST');
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+    toolTab = { id: 'stand', name: 'Stand-in', url: `http://localhost:${port}`, strip: true };
+    siteTab = { id: 'site:demo:1', name: 'Studio', url: 'http://localhost:5999', strip: true };
+    deckTab = { id: 'proj:demo', name: 'Demo', url: `${gw.origin}/workspace.html?p=demo`, strip: false };
+  });
+  const bar = (list, active) => browser.page(`${gw.origin}/chrome.html`, { width: 1280, height: 90, init: [FAKE_SHELL, tabs(list, active)] });
+  const statusOf = async id => (await gw.api('/api/tools')).body.tools.find(t => t.id === id);
+  const click = (p, act) => p.evaluate(`document.querySelector('#strip [data-strip="${act}"]').click()`);
+
+  test('shows on a tool tab with its state and address, and not on a Deck page or the home tab', async () => {
+    let p = await bar([toolTab, deckTab], 'stand');
+    try {
+      await p.until(`!document.getElementById('strip').hidden && document.querySelector('#strip .chip.live')`);
+      const text = await p.evaluate(`document.getElementById('strip').innerText`);
+      assert.match(text, /Stand-in/); assert.match(text, /Running/); assert.match(text, new RegExp(`localhost:${port}`));
+      const box = await p.evaluate(`(() => { const r = document.getElementById('strip').getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; })()`);
+      assert.deepEqual(box, { top: 46, bottom: 90 }, 'the 44px under the 46px bar');
+    } finally { await p.close(); }
+    for (const active of ['proj:demo', 'deck']) {
+      p = await bar([toolTab, deckTab], active);
+      try {
+        await p.until(`document.querySelectorAll('.tab').length === 3`);
+        await sleep(300);
+        assert.equal(await p.evaluate(`document.getElementById('strip').hidden`), true, active);
+      } finally { await p.close(); }
+    }
+  });
+
+  test('Stop takes two clicks and stops the tool through its route; Start brings it back and reloads the page', async () => {
+    const p = await bar([toolTab], 'stand');
+    try {
+      await p.until(`document.querySelector('#strip [data-strip="stop"]')`);
+      await click(p, 'stop');
+      assert.match(await p.evaluate(`document.querySelector('#strip [data-strip="stop"]').textContent`), /Sure\? Stop/);
+      await sleep(400);
+      assert.equal((await statusOf('stand')).status, 'running', 'one click does not stop it');
+      await click(p, 'stop');
+      for (const end = Date.now() + 8000; (await statusOf('stand')).status !== 'stopped';) { if (Date.now() > end) assert.fail('not stopped'); await sleep(100); }
+      await p.until(`document.querySelector('#strip [data-strip="start"]')`);
+      await click(p, 'start');
+      await p.until(`window.__shell.calls.some(c => c[0] === 'reload_tool')`, 15000);
+      assert.equal((await statusOf('stand')).status, 'running');
+      assert.deepEqual(await p.evaluate(`window.__shell.calls.find(c => c[0] === 'reload_tool')[1]`), { id: 'stand' });
+    } finally { await p.close(); }
+  });
+
+  test('Restart starts a new process and reloads the page; Log and Open in browser reach the tool', async () => {
+    const p = await bar([toolTab], 'stand');
+    try {
+      await p.until(`document.querySelector('#strip [data-strip="restart"]')`);
+      const before = (await statusOf('stand')).pid;
+      await click(p, 'restart');
+      await p.until(`window.__shell.calls.some(c => c[0] === 'reload_tool')`, 15000);
+      const after = await statusOf('stand');
+      assert.equal(after.status, 'running');
+      assert.notEqual(after.pid, before, 'a new process');
+      await click(p, 'log');
+      assert.deepEqual(await p.evaluate(`window.__shell.calls.find(c => c[0] === 'open_tool')[1]`),
+        { id: 'toollog:stand', name: 'Stand-in · log', url: `${gw.origin}/server-panel.html?tool=stand` });
+      await click(p, 'browser');
+      for (const end = Date.now() + 5000; !read(opened).length && Date.now() < end;) await sleep(100);
+      assert.deepEqual(read(opened), [`http://localhost:${port}`], "the tool's own address");
+    } finally { await p.close(); }
+  });
+
+  test('a tool running outside Deck cannot be stopped or restarted from it', async () => {
+    const p = await bar([{ id: 'outside', name: 'Outside', url: 'http://localhost:1', strip: true }], 'outside');
+    try {
+      await p.until(`document.querySelector('#strip .chip.live.ring')`);
+      assert.deepEqual(await p.evaluate(`['stop', 'restart'].map(a => document.querySelector('#strip [data-strip="' + a + '"]').disabled)`), [true, true]);
+      assert.match(await p.evaluate(`document.querySelector('#strip [data-strip="stop"]').title`), /outside Deck/);
+    } finally { await p.close(); }
+  });
+
+  test("a site's tab gets its state, Log and Open in browser, and no Stop", async () => {
+    const p = await bar([siteTab], 'site:demo:1');
+    try {
+      await p.until(`document.querySelector('#strip [data-strip="sitelog"]')`);
+      assert.equal(await p.evaluate(`!!document.querySelector('#strip [data-strip="stop"],#strip [data-strip="restart"]')`), false);
+      require_fs.rmSync(opened, { force: true });
+      await click(p, 'browser');
+      for (const end = Date.now() + 5000; !read(opened).length && Date.now() < end;) await sleep(100);
+      assert.deepEqual(read(opened), ['http://localhost:5999']);
+    } finally { await p.close(); }
+  });
+
+  test("the tool's log page shows what it printed", async () => {
+    const p = await browser.page(`${gw.origin}/server-panel.html?tool=stand`, { width: 1280, height: 600, init: [FAKE_SHELL] });
+    try {
+      await p.until(`document.getElementById('sname').textContent === 'Stand-in · log'`);
+      await p.until(`document.getElementById('console').textContent.includes('[deck]')`);
+      assert.equal(await p.evaluate(`getComputedStyle(document.querySelector('.cmdrow')).display`), 'none', 'read only');
+      assert.deepEqual(p.errors, []);
+    } finally { await p.close(); }
+  });
+});

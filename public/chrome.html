@@ -47,6 +47,14 @@
   #modes .pix { margin-right: 6px; }
   #modes .seg button { height: 28px; }
   #modes .sp { flex: 1; }
+  /* the strip above a tool's page: Deck's, not the tool's (the shell makes
+     this webview 44px taller while such a tab is open, layout.rs) */
+  #strip { height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 14px 0 16px; background: var(--navy); border-bottom: 1px solid var(--line); }
+  #strip .ico { width: 22px; height: 22px; border-radius: 6px; }
+  #strip b { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+  #strip .mono { color: var(--faint); font-size: 12px; white-space: nowrap; }
+  #strip .sp { flex: 1; }
+  #strip .msg { color: var(--coral); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 360px; }
 </style>
 <div id="bar">
   <div id="tabs" role="tablist" aria-label="Tabs"></div>
@@ -60,6 +68,7 @@
   </div>
   <div id="modes" hidden></div>
 </div>
+<div id="strip" hidden></div>
 <script src="/deck.js"></script>
 <script>
 const { esc, api, post, invoke, events } = deck;
@@ -82,6 +91,7 @@ function projectOf(id) {
 }
 
 function render() {
+  renderStrip();
   const tab = t => {
     const p = projectOf(t.id), st = status[t.id];
     const live = st === 'running' || st === 'external';
@@ -103,13 +113,87 @@ document.getElementById('tabs').addEventListener('click', e => {
 
 // Live status for the dots and the strip, and the projects for the swatches.
 async function pollStatus() {
-  try { status = {}; (await api('/api/tools')).tools.forEach(t => status[t.id] = t.status); render(); } catch {}
+  try { const next = {}; (await api('/api/tools')).tools.forEach(t => next[t.id] = t.status); status = next; render(); } catch {}
   setTimeout(pollStatus, 2500);
 }
 async function pollProjects() {
   try { projects = (await api('/api/projects')).projects || []; render(); } catch {}
   setTimeout(pollProjects, 15000);
 }
+
+// ---- the strip above a tool's tab: its name, state, address, Log, Open in
+// browser, Restart and Stop (two clicks). A site's tab gets its state,
+// address, Log and Open in browser: Deck has no Stop for a site.
+const ARROW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M9 7h8v8"/></svg>';
+const stripTab = () => (state.tabs || []).find(t => t.id === state.active && t.strip) || null;
+const siteOf = id => /^site:([^:]+):(\d+)$/.exec(id);
+let armedStop = null, armTimer = null, busy = null, siteInfo = {}, stripMsg = '';
+function say(text) {
+  stripMsg = text; renderStrip();
+  clearTimeout(say.t); say.t = setTimeout(() => { stripMsg = ''; renderStrip(); }, 5000);
+}
+function siteChip(s) {
+  const st = s.state ? s.state[0].toUpperCase() + s.state.slice(1) : '';
+  if (s.stateKind === 'live') return `<span class="chip live"><span class="d"></span>${esc(st || 'Live')}</span>`;
+  if (s.stateKind === 'off') return `<span class="chip off">${esc(st || 'Off')}</span>`;
+  return `<span class="chip off"><span class="d"></span>${esc(st || 'Local')}</span>`;
+}
+async function loadSite(id, pid, i) {
+  siteInfo[id] = siteInfo[id] || 'loading';
+  try { siteInfo[id] = deck.sitesOf((await api('/api/projects/' + encodeURIComponent(pid))).project)[i] || {}; } catch { siteInfo[id] = {}; }
+  renderStrip();
+}
+function renderStrip() {
+  const t = stripTab(), el = $('#strip');
+  el.hidden = !t;
+  if (!t) return;
+  const p = projectOf(t.id), site = siteOf(t.id);
+  const head = `${p ? `<span class="ico">${p.iconSvg || ''}</span>` : ''}<b>${esc(t.name)}</b>`;
+  const where = `<span class="mono">${esc(deck.host(t.url))}</span>`;
+  const browser = `<button class="btn xs ghost" data-strip="browser">Open in browser ${ARROW}</button>`;
+  if (site) {
+    const s = siteInfo[t.id];
+    if (!s) loadSite(t.id, site[1], +site[2]);
+    const info = s && s !== 'loading' ? s : null;
+    el.innerHTML = `${head}${info ? siteChip(info) : ''}${where}<span class="msg">${esc(stripMsg)}</span><span class="sp"></span>
+      ${info && info.dev ? '<button class="btn xs ghost" data-strip="sitelog">Log</button>' : ''}${browser}`;
+    return;
+  }
+  const st = status[t.id] || 'stopped', on = st === 'running', ext = st === 'external';
+  const chip = on ? '<span class="chip live"><span class="d"></span>Running</span>'
+    : ext ? '<span class="chip live ring"><span class="d"></span>Running outside Deck</span>' : '<span class="chip off">Stopped</span>';
+  const outside = ext ? ' disabled title="Started outside Deck, so Deck cannot stop or restart it"' : '';
+  const controls = busy === t.id ? `<button class="btn xs" disabled>Working…</button>`
+    : on || ext ? `<button class="btn xs" data-strip="restart"${outside}>Restart</button>
+      <button class="btn xs ${armedStop === t.id ? 'armed' : ''}" data-strip="stop"${outside}>${armedStop === t.id ? 'Sure? Stop' : 'Stop'}</button>`
+    : '<button class="btn xs primary" data-strip="start">Start</button>';
+  el.innerHTML = `${head}${chip}${where}<span class="msg">${esc(stripMsg)}</span><span class="sp"></span>
+    <button class="btn xs ghost" data-strip="log">Log</button>${browser}${controls}`;
+}
+$('#strip').addEventListener('click', async e => {
+  const b = e.target.closest('[data-strip]'); if (!b || b.disabled) return;
+  const t = stripTab(); if (!t) return;
+  const act = b.dataset.strip, site = siteOf(t.id);
+  if (act === 'log') return deck.tab('toollog:' + t.id, t.name + ' · log', `${location.origin}/server-panel.html?tool=${encodeURIComponent(t.id)}`);
+  if (act === 'sitelog') return deck.tab(`sitelog:${site[1]}:${site[2]}`, t.name + ' · log', `${location.origin}/server-panel.html?p=${encodeURIComponent(site[1])}&site=${site[2]}`);
+  if (act === 'browser') return post(site ? `/api/projects/${encodeURIComponent(site[1])}/site/browser/${site[2]}` : `/api/tools/${encodeURIComponent(t.id)}/browser`).catch(err => say(err.message));
+  if (act === 'stop') {
+    if (armedStop !== t.id) { armedStop = t.id; clearTimeout(armTimer); armTimer = setTimeout(() => { armedStop = null; renderStrip(); }, 4000); return renderStrip(); }
+    armedStop = null; busy = t.id; renderStrip();
+    try { await post(`/api/tools/${encodeURIComponent(t.id)}/stop`); status[t.id] = 'stopped'; } catch (err) { say(err.message); }
+    busy = null; return renderStrip();
+  }
+  if (act === 'restart' || act === 'start') {
+    busy = t.id; renderStrip();
+    try {
+      await post(`/api/tools/${encodeURIComponent(t.id)}/${act}`);
+      await api(`/api/tools/${encodeURIComponent(t.id)}/ready`); // then the page below can load
+      status[t.id] = 'running';
+      if (invoke) invoke('reload_tool', { id: t.id }).catch(() => {});
+    } catch (err) { say(err.message); }
+    busy = null; return renderStrip();
+  }
+});
 
 // ---- the focus timer --------------------------------------------------------
 const MODES = {

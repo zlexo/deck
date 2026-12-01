@@ -6,7 +6,7 @@ fn main() {
     tauri_build::try_build(
         tauri_build::Attributes::new().app_manifest(
             tauri_build::AppManifest::new()
-                .commands(&["open_tool", "close_tool", "activate", "get_tabs"]),
+                .commands(&["open_tool", "close_tool", "activate", "get_tabs", "reload_all", "reload_tool"]),
         ),
     )
     .expect("failed to run tauri-build");

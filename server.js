@@ -431,6 +431,12 @@ function stopTool(id, m) {
 }
 
 // ---------------------------------------------------------------- open in Finder
+// A web page in the default browser. DECK_OPEN names another command for the
+// tests, which must not open the user's browser.
+function openUrl(url) {
+  execFile(process.env.DECK_OPEN || 'open', [url], () => {});
+}
+
 function openInFinder(rawPath) {
   const p = expand(rawPath);
   if (!fs.existsSync(p)) throw new Error('path not found: ' + p);
@@ -732,6 +738,14 @@ async function handle(req, res) {
       }
       if (req.method === 'GET' && action === 'logs')
         return json(res, 200, { logs: (procs[id] && procs[id].logs) || [] });
+      // The strip's Open in browser: the tool's own configured page, nothing
+      // else (no URL is taken from the request).
+      if (req.method === 'POST' && action === 'browser') {
+        const url = toolUrl(m, toolConfig(m));
+        if (!/^https?:\/\//.test(url || '')) return json(res, 400, { error: `${m.name || id} has no web page` });
+        openUrl(url);
+        return json(res, 200, { ok: true, url });
+      }
       // answers once the tool's page can be opened (waitReady)
       if (req.method === 'GET' && action === 'ready') {
         const cfg = toolConfig(m);
@@ -877,6 +891,13 @@ async function handle(req, res) {
       // start the project's site dev server, answer with the url to open in a
       // tab once it takes connections (waitReady says why a tab must not open
       // sooner)
+      // A site's own configured address in the default browser (the strip).
+      if (parts[3] === 'site' && parts[4] === 'browser' && req.method === 'POST') {
+        const s = siteList(p)[Number(parts[5] || 0) || 0];
+        if (!s || !/^https?:\/\//.test(s.url || '')) return json(res, 400, { error: 'no such site' });
+        openUrl(s.url);
+        return json(res, 200, { ok: true, url: s.url });
+      }
       if (parts[3] === 'site' && parts[4] === 'start' && req.method === 'POST') {
         // `sites[i]` when the project has several, `site` when it has one.
         const i = Number(parts[5] || 0) || 0;
