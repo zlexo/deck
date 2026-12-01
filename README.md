@@ -11,7 +11,7 @@ one setup lives in Deck's config folder, so the same code runs anyone's.
 macOS. A small Node gateway (no framework) serves the pages; an optional
 native window wraps it (Tauri).
 
-![The home grid: Deck and Perdix as project cards, Perdix with its CI and review badges, the machine's meters in the header](docs/media/home.png)
+![Today beside the rail: the main project with its sites, what needs you and what runs, the machine's meters at the rail's foot](docs/media/home.jpg)
 
 ## Run it
 
@@ -59,6 +59,17 @@ are scanned; `scanRoots` in `state.json` changes that).
   starts. A project that pulls a library from a local repository republishes it
   first, so editing the library and pressing Run never launches the old one.
 
+The home tab is a rail with the page beside it: Today, a project, or one of
+Deck's own pages (CI, Reviews, Apps, Claude, Vault). A project's page holds
+its sites as launch cards, its tools, servers, repos, tasks and log.
+
+![A project's page beside the rail: its sites with their state, the tools, the repos and the tasks](docs/media/project.jpg)
+
+Each tool opens in a tab of its own, under a strip that belongs to Deck: the
+tool's state, its address, its log, Open in browser, Restart and Stop.
+
+![A tool's tab: Deck's strip above the tool's own page](docs/media/tool.jpg)
+
 ### CI on your machine
 
 `deck ci <repo> <pr|sha|main>` runs a repo's jobs, the same checks as its
@@ -71,7 +82,7 @@ recorded per commit, and project cards show the result.
 - Jobs can be limited to pull requests, to heads that change a path, or skipped
   by a label; a job's log drops lines that only show progress.
 
-![The CI panel: a green run of a Perdix pull request, with how long it took](docs/media/ci.png)
+![The CI page beside the rail: a green run of a Perdix pull request and an error on another repo, with how long each took](docs/media/ci.jpg)
 
 ### Reviews and the merge gate
 
@@ -130,8 +141,6 @@ The one place Deck calls Claude, with two routes:
 left, then your login), `api` or `cli`. The Claude page shows which route
 answers right now and every call either route made.
 
-![The Claude page: this month's spend against the caps, the route that answers now, the login's state, and the keys](docs/media/claude.png)
-
 ### Apps from GitHub
 
 Tools can live in their own repos. Tag a repo `deck-app` and give it a
@@ -150,7 +159,7 @@ reaches everyone who installed it.
 
 ### Machine guard
 
-RAM, swap and disk meters in the header, a sweep for orphaned dev processes,
+RAM, swap and disk meters at the foot of the rail, a sweep for orphaned dev processes,
 and a cleanup drawer of folders that can be rebuilt (build output, package
 caches, render leftovers), each with its size and what rebuilds it. Every path
 is checked against its rule again right before it is deleted.
@@ -162,8 +171,6 @@ markdown notes on your Mac that every Claude Code session reads before it acts
 and writes into as it works: the board of what is in flight, a note per
 project with its decisions, a line per day. Deck keeps it in git and pushes it
 only to a private GitHub repo.
-
-![The Vault page: the vault in Deck's data folder, Claude Code connected with auto memory in the vault, and the board as columns](docs/media/vault.png)
 
 **Create or adopt.** Create on the Vault page copies a starter vault into
 Deck's data folder, `~/Library/Application Support/Deck/vault` (not synced to
@@ -245,8 +252,8 @@ The page lists these apps with Open and, when the manifest names a `status`
 route on this Mac, its one-line status.
 
 **Focus.** With a vault, **Focus** reads a plan table from a note
-(`focus.goals`) to put the current main project first on the home grid. Without
-a vault or a plan, the grid shows everything.
+(`focus.goals`) to put the current main project first in the rail and on
+Today. Without a vault or a plan, the rail lists every project.
 
 ## Configuration
 
@@ -301,7 +308,7 @@ deck vault disconnect                    take out what Connect added
 
 `npm run app:install` builds Deck.app (Tauri; needs Rust and Bun) and installs
 it. The app runs the same gateway, compiled, and opens each tool in its own
-tab. If the compiled gateway is older than the checkout's code, the home page
+tab, with Deck's strip above it. If the compiled gateway is older than the checkout's code, the home page
 says so instead of failing quietly.
 
 Stop takes down a tool and everything it started: the tool gets SIGTERM and
@@ -321,8 +328,10 @@ either an Anthropic API key or Claude Code logged in.
 
 ## Development
 
-- `npm test`: the unit and gateway tests (346). They run with `DECK_CLI=off`,
-  so no test can reach a real `claude` CLI.
+- `npm test`: the unit, gateway and page tests (387). They run with
+  `DECK_CLI=off`, so no test can reach a real `claude` CLI. The page tests run
+  the real pages in one muted headless Chrome and are skipped where Chrome is
+  not installed; the shell's layout tests need `rustc`.
 - `npm run check`: syntax of every file, the tests, and a smoke test of the
   compiled gateway with launchd's bare PATH.
 - `npm run check:quit`: builds a test copy of the app (its own name and
