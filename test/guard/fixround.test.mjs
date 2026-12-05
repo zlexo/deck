@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { macOnly } from '../fixtures/env.mjs';
 
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'deck-guard2-')));
 process.env.DECK_DATA = path.join(tmp, 'data');
@@ -34,7 +35,7 @@ function nestedClone(at) {
 const rootsFor = repo => ({ repos: [repo], tmpdir: path.join(tmp, 'T'), codeTyper: path.join(tmp, 'ct'), deck: path.join(tmp, 'deck'), gradleCaches: path.join(tmp, 'gc'), data: process.env.DECK_DATA, now: Date.now() });
 const labels = s => s.targets.map(t => t.label);
 
-test('a CMake preset whose FetchContent checkout has local changes is never offered; a clean one is, saying deps download again', async () => {
+test('a CMake preset whose FetchContent checkout has local changes is never offered; a clean one is, saying deps download again', { skip: macOnly('the cleanup drawer') }, async () => {
   const repo = repoWith(['build/']);
   put(path.join(repo, 'build/dbg/CMakeCache.txt'));
   nestedClone(path.join(repo, 'build/dbg/_deps/glm-src'));
@@ -66,7 +67,7 @@ test('a build folder that belongs to a repo nested in the card repo is never off
   assert.match(await assertSafe({ kind: 'build' }, path.join(inner, 'build'), rootsFor(repo)), /another repo/);
 });
 
-test('while a build runs nothing under build folders is offered, and a build starting before the delete stops it', async () => {
+test('while a build runs nothing under build folders is offered, and a build starting before the delete stops it', { skip: macOnly('the cleanup drawer') }, async () => {
   const repo = repoWith(['build/']);
   put(path.join(repo, 'game/build/x.jar'));
   const gradle = { pid: 9, cmd: '/opt/j/bin/java -cp gradle-wrapper.jar org.gradle.wrapper.GradleWrapperMain build' };
@@ -98,7 +99,7 @@ test('roots: never the home folder, its parents, /, the vault or a folder holdin
   }
 });
 
-test('the rules the first review found untested: render running, dot folders', async () => {
+test('the rules the first review found untested: render running, dot folders', { skip: macOnly('the cleanup drawer') }, async () => {
   const repo = repoWith(['build/', '.cache/']);
   put(path.join(repo, '.cache/build/x'));
   const roots = rootsFor(repo);
@@ -120,7 +121,7 @@ test('meters: what could not be read warns, and no bench starts without a memory
   assert.match(benchVerdict(s, t).reason, /could not be read/);
 });
 
-test('orphans: a kill without the start time is refused', async () => {
+test('orphans: a kill without the start time is refused', { skip: macOnly('the orphan sweep') }, async () => {
   const r = await killOrphan(process.pid, undefined, { procs: [], uid: process.getuid(), self: 0 });
   assert.equal(r.ok, false);
   assert.match(r.reason, /start time is required/);

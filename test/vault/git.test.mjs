@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { macOnly } from '../fixtures/env.mjs';
 import { tmp, MIN, sh, write, KEYS, key, log, staged, remoteHead, setup, created } from './git-fixture.mjs';
 
 const { scanDiff, register, QUIET_MS } = await import('../../lib/vault/git.mjs');
@@ -137,7 +138,7 @@ test('adopt and create: the git keys stay with their folder', async () => {
   assert.deepEqual(box.state.vault, { path: b, created: false, other: 1 }, 'another folder: cleared');
 });
 
-test('quit: commits and pushes at once; a gh that hangs is stopped and its child is gone', async () => {
+test('quit: commits and pushes at once; a gh that hangs is stopped and its child is gone', { skip: macOnly('a hung gh played by a shell script, whose pid is a Git Bash one') }, async () => {
   const s = setup();
   await created(s);
   write(s.dir, 'Daily/d.md', 'just written\n');

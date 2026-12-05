@@ -7,6 +7,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { homeEnv, spawnNode } from './env.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 export const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
@@ -22,9 +23,9 @@ export async function gateway(t, { tools = [], projects = [], state = {}, env = 
   for (const p of projects) fs.writeFileSync(path.join(config, 'projects', `${p.id}.json`), JSON.stringify(p));
 
   const port = await freePort();
-  const child = spawn(process.execPath, ['server.js'], {
+  const child = spawnNode(['server.js'], {
     cwd: ROOT,
-    env: { PATH: process.env.PATH, HOME: tmp, PORT: String(port), DECK_CONFIG: config, DECK_DATA: path.join(tmp, 'data'),
+    env: { PATH: process.env.PATH, ...homeEnv(tmp), PORT: String(port), DECK_CONFIG: config, DECK_DATA: path.join(tmp, 'data'),
            DECK_VAULT: path.join(tmp, 'vault'), DECK_NO_BACKGROUND: '1', DECK_CLI: 'off', ...env },
     stdio: 'ignore',
   });
@@ -35,8 +36,8 @@ export async function gateway(t, { tools = [], projects = [], state = {}, env = 
   t.after(async () => {
     await raw('/api/shutdown', { method: 'POST' }).catch(() => {});
     await sleep(300);
-    try { process.kill(child.pid, 'SIGKILL'); } catch {}
-    fs.rmSync(tmp, { recursive: true, force: true });
+    child.killTree();
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   });
   for (const end = Date.now() + 10000; !(await api('/api/version').then(r => r.status === 200, () => false));) {
     if (Date.now() > end) throw new Error('the gateway did not answer');

@@ -4,13 +4,14 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { useHome } from '../fixtures/env.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'deck-vault-')));
 // A home of its own: the default ~/vault must never be this machine's.
 const home = path.join(tmp, 'home');
 fs.mkdirSync(home);
-process.env.HOME = home;
+useHome(home);
 process.env.DECK_DATA = path.join(tmp, 'data');
 process.env.DECK_CONFIG = path.join(tmp, 'config');
 delete process.env.DECK_VAULT;
@@ -83,7 +84,7 @@ test('create: copies the template into the data folder once, records it, a secon
   const dest = path.join(process.env.DECK_DATA, 'vault');
   assert.equal(r.body.path, dest);
   assert.deepEqual(box.state.vault, { path: dest, created: true });
-  assert.deepEqual(files(dest).filter(f => !f.startsWith('.git/')), files(templateDir()), 'every template file, empty folders included');
+  assert.deepEqual(files(dest).filter(f => !/^\.git[\\/]/.test(f)), files(templateDir()), 'every template file, empty folders included');
   assert.ok(fs.existsSync(path.join(dest, '.git')), 'and its first commit (test/vault/git.test.mjs)');
   for (const f of ['CLAUDE.md', 'Home.md', 'Boards/Work.md', '.gitignore', 'Daily/.gitkeep'])
     assert.equal(fs.readFileSync(path.join(dest, f), 'utf8'), fs.readFileSync(path.join(templateDir(), f), 'utf8'), f);
@@ -150,7 +151,7 @@ test('gateway: a vault created while Deck runs lights up capture and reaches a v
   const port = await new Promise(r => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
   const { DECK_VAULT, ...env } = process.env;
   const child = spawn(process.execPath, [path.join(REPO, 'server.js')], { cwd: REPO, stdio: 'ignore',
-    env: { ...env, HOME: gwHome, PORT: String(port), DECK_ROOT: REPO, DECK_CONFIG: cfg, DECK_DATA: data, DECK_NO_BACKGROUND: '1', DECK_HOST: '' } });
+    env: { ...env, HOME: gwHome, USERPROFILE: gwHome, PORT: String(port), DECK_ROOT: REPO, DECK_CONFIG: cfg, DECK_DATA: data, DECK_NO_BACKGROUND: '1', DECK_HOST: '' } });
   const call = async (method, p, body) => {
     const r = await fetch(`http://127.0.0.1:${port}${p}`, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
     return { code: r.status, body: await r.json() };

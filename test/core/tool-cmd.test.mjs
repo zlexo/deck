@@ -6,6 +6,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { homeEnv, spawnNode } from '../fixtures/env.mjs';
 
 // A server that takes its port as a plain argument (`python3 -m http.server
 // 4340`) has no flag to pass it with, so its manifest writes `{port}` into
@@ -15,7 +16,9 @@ const freePort = () => new Promise(r => { const s = net.createServer(); s.listen
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 // Prints the arguments it was given, then stays up like a server.
-const ECHO = ['/bin/sh', '-c', 'echo "args: $*"; exec /bin/sleep 60', 'sh'];
+const ECHO = process.platform === 'win32'
+  ? [process.execPath, '-e', "console.log('args: ' + process.argv.slice(1).join(' ')); setTimeout(() => {}, 60000)"]
+  : ['/bin/sh', '-c', 'echo "args: $*"; exec /bin/sleep 60', 'sh'];
 // Serves one page on the port it gets as its first argument, no flag.
 const SERVE = [process.execPath, '-e', "require('http').createServer((q, s) => s.end('served')).listen(+process.argv[1], '127.0.0.1')"];
 
@@ -29,17 +32,17 @@ async function gateway(t, { tools, projects = [], state = {} }) {
   for (const p of projects) fs.writeFileSync(path.join(config, 'projects', `${p.id}.json`), JSON.stringify(p));
 
   const port = await freePort();
-  const child = spawn(process.execPath, ['server.js'], {
+  const child = spawnNode(['server.js'], {
     cwd: ROOT,
-    env: { PATH: process.env.PATH, HOME: tmp, PORT: String(port), DECK_CONFIG: config, DECK_DATA: path.join(tmp, 'data'), DECK_VAULT: path.join(tmp, 'vault'), DECK_NO_BACKGROUND: '1', DECK_CLI: 'off' },
+    env: { PATH: process.env.PATH, ...homeEnv(tmp), PORT: String(port), DECK_CONFIG: config, DECK_DATA: path.join(tmp, 'data'), DECK_VAULT: path.join(tmp, 'vault'), DECK_NO_BACKGROUND: '1', DECK_CLI: 'off' },
     stdio: 'ignore',
   });
   const api = (p, method = 'GET') => fetch(`http://127.0.0.1:${port}${p}`, { method }).then(async r => ({ status: r.status, body: await r.json().catch(() => null) }));
   t.after(async () => {
     await fetch(`http://127.0.0.1:${port}/api/shutdown`, { method: 'POST' }).catch(() => {});
     await sleep(300);
-    try { process.kill(child.pid, 'SIGKILL'); } catch {}
-    fs.rmSync(tmp, { recursive: true, force: true });
+    child.killTree();
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   });
   const until = async (ok, what, ms = 10000) => {
     for (const end = Date.now() + ms; !(await ok());) {

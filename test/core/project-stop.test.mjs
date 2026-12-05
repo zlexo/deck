@@ -6,6 +6,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { spawnNode } from '../fixtures/env.mjs';
 
 // The project panel's Stop and Restart, and the app's stop-all, on the real
 // server.js. Every process here needs 6 s after SIGTERM to finish its save (a
@@ -15,6 +16,9 @@ import { fileURLToPath } from 'node:url';
 // still saving.
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const SAVE_MS = 6000;
+// Windows has no SIGTERM: Deck stops a process there with a Ctrl-C, which
+// Node reports as SIGINT (lib/core/win.mjs).
+const STOP = process.platform === 'win32' ? 'SIGINT' : 'SIGTERM';
 const WORLD = '/api/projects/play/servers/world';
 const LAUNCHED = '/api/projects/play/servers/launched';
 const TOOLED = '/api/projects/play/servers/tooled';
@@ -32,7 +36,7 @@ const fs = require('fs');
 const [journal, name, port] = process.argv.slice(2);
 const note = what => fs.appendFileSync(journal, what + ' ' + name + ' ' + process.pid + '\\n');
 note('start');
-process.on('SIGTERM', () => { console.log('saving'); setTimeout(() => { note('saved'); process.exit(0); }, ${SAVE_MS}); });
+process.on('${STOP}', () => { console.log('saving'); setTimeout(() => { note('saved'); process.exit(0); }, ${SAVE_MS}); });
 if (port) require('net').createServer().listen(Number(port), '127.0.0.1', () => console.log('ready'));
 else console.log('ready');
 setTimeout(() => process.exit(0), 60000); // never outlives an interrupted run
@@ -64,7 +68,7 @@ async function gateway(t) {
   }));
 
   const port = await freePort();
-  const child = spawn(process.execPath, ['server.js'], {
+  const child = spawnNode(['server.js'], {
     cwd: ROOT,
     env: { ...process.env, PORT: String(port), DECK_CONFIG: config, DECK_DATA: path.join(tmp, 'data'), DECK_VAULT: path.join(tmp, 'vault'), DECK_NO_BACKGROUND: '1' },
     stdio: 'ignore',
@@ -75,8 +79,9 @@ async function gateway(t) {
   t.after(() => {
     // every process the test started, by the pid it noted when it started
     const pids = [...fs.readFileSync(journal, 'utf8').matchAll(/^start \S+ (\d+)$/gm)].map(m => Number(m[1]));
-    for (const pid of [child.pid, ...pids]) try { process.kill(pid, 'SIGKILL'); } catch {}
-    fs.rmSync(tmp, { recursive: true, force: true });
+    child.killTree();
+    for (const pid of pids) try { process.kill(pid, 'SIGKILL'); } catch {}
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   });
   const until = async (ok, what, ms = 10000) => {
     for (const end = Date.now() + ms; !(await ok());) {

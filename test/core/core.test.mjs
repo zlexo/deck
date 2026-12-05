@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { macOnly } from '../fixtures/env.mjs';
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-core-'));
 process.env.DECK_DATA = path.join(tmp, 'data');
@@ -26,13 +27,13 @@ test('paths: data and vault follow the environment, ~ round-trips', () => {
   assert.equal(dataDir(), path.join(tmp, 'data'));
   assert.equal(dataPath('ci', 'x.json'), path.join(tmp, 'data', 'ci', 'x.json'));
   assert.equal(expandHome('~/code'), path.join(os.homedir(), 'code'));
-  assert.equal(tildify(path.join(os.homedir(), 'code')), '~/code');
+  assert.equal(tildify(path.join(os.homedir(), 'code')), path.join('~', 'code'));
   assert.ok(isInside('/a/b/c', '/a/b'));
   assert.ok(!isInside('/a/b/../x', '/a/b'));
   assert.ok(!isInside('/a/bc', '/a/b'));
 });
 
-test('env: under launchd\'s PATH, Homebrew and /usr/local still resolve', () => {
+test('env: under launchd\'s PATH, Homebrew and /usr/local still resolve', { skip: macOnly('the PATH launchd gives an app') }, () => {
   const saved = process.env.PATH;
   process.env.PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
   try {
@@ -60,7 +61,7 @@ test('proc: run captures output and exit codes and never rejects', async () => {
   assert.equal(input.stdout, 'hello');
 });
 
-test('proc: a timeout kills the whole group, grandchildren too', async () => {
+test('proc: a timeout kills the whole group, grandchildren too', { skip: macOnly('bash jobs, and Git Bash pids are not Windows pids (win.test.mjs stops a tree on Windows)') }, async () => {
   const marker = path.join(tmp, 'grandchild.pid');
   const r = await run('bash', ['-c', `sleep 30 & echo $! > ${marker}; wait`], { timeoutMs: 300 });
   assert.equal(r.timedOut, true);
@@ -72,7 +73,7 @@ test('proc: a timeout kills the whole group, grandchildren too', async () => {
   assert.equal(pidAlive(gpid), false, 'the grandchild sleep must be gone');
 });
 
-test('proc: spawnTracked streams lines to a log and kill() stops the group', async () => {
+test('proc: spawnTracked streams lines to a log and kill() stops the group', { skip: macOnly('bash jobs, and Git Bash pids are not Windows pids (win.test.mjs stops a tree on Windows)') }, async () => {
   const log = path.join(tmp, 'logs', 'a.log');
   const lines = [];
   const marker = path.join(tmp, 'gc2.pid');
@@ -90,7 +91,7 @@ test('proc: spawnTracked streams lines to a log and kill() stops the group', asy
   assert.equal(pidAlive(gpid), false);
 });
 
-test('proc: listProcesses sees this process with a start time', async () => {
+test('proc: listProcesses sees this process with a start time', { skip: macOnly('the process list, read from ps') }, async () => {
   const all = await listProcesses();
   const me = all.find(p => p.pid === process.pid);
   assert.ok(me, 'own pid listed');

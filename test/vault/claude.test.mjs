@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { macOnly, useHome } from '../fixtures/env.mjs';
 
 // Never this machine's ~/.claude: a home and a Claude config folder of their own.
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'deck-vault-claude-')));
 const home = path.join(tmp, 'home');
-process.env.HOME = home;
+useHome(home);
 process.env.DECK_DATA = path.join(tmp, 'data');
 process.env.DECK_CONFIG = path.join(tmp, 'config');
 const cfg = path.join(tmp, 'claude config');
@@ -49,14 +50,14 @@ beforeEach(() => {
   process.env.CLAUDE_CONFIG_DIR = cfg;
 });
 
-test('config folder: CLAUDE_CONFIG_DIR, else state.json claude.configDir, else ~/.claude', () => {
+test('config folder: CLAUDE_CONFIG_DIR, else state.json claude.configDir, else ~/.claude', { skip: macOnly('vault Connect (Claude Code imports take no backslash, and Windows paths have them)') }, () => {
   const h = '/h';
   assert.deepEqual(claudeConfigDir({ env: { CLAUDE_CONFIG_DIR: '/c' }, state: { claude: { configDir: '/s' } }, home: h }), { path: '/c', source: 'env' });
   assert.deepEqual(claudeConfigDir({ env: {}, state: { claude: { configDir: '~/cc' } }, home: h }), { path: '/h/cc', source: 'state' });
   assert.deepEqual(claudeConfigDir({ env: {}, state: {}, home: h }), { path: '/h/.claude', source: 'default' });
 });
 
-test('connect: writes into claude.configDir from state.json when CLAUDE_CONFIG_DIR is unset, never ~/.claude', async () => {
+test('connect: writes into claude.configDir from state.json when CLAUDE_CONFIG_DIR is unset, never ~/.claude', { skip: macOnly('vault Connect (Claude Code imports take no backslash, and Windows paths have them)') }, async () => {
   delete process.env.CLAUDE_CONFIG_DIR;
   const other = path.join(tmp, 'from-state');
   try {
@@ -67,7 +68,7 @@ test('connect: writes into claude.configDir from state.json when CLAUDE_CONFIG_D
   } finally { fs.rmSync(other, { recursive: true, force: true }); }
 });
 
-test('connect: keeps every other settings key, adds the vault and auto memory, backs up the old bytes', async () => {
+test('connect: keeps every other settings key, adds the vault and auto memory, backs up the old bytes', { skip: macOnly('vault Connect (Claude Code imports take no backslash, and Windows paths have them)') }, async () => {
   fs.writeFileSync(settings, ORIGINAL);
   const r = await routes()('POST', '/api/vault/connect', {});
   assert.equal(r.code, 200, JSON.stringify(r.body));
@@ -92,7 +93,7 @@ test('connect: keeps every other settings key, adds the vault and auto memory, b
   assert.equal(st.autoMemory.on, true);
 });
 
-test('connect: a second Connect changes nothing; a dry run writes nothing', async () => {
+test('connect: a second Connect changes nothing; a dry run writes nothing', { skip: macOnly('vault Connect (Claude Code imports take no backslash, and Windows paths have them)') }, async () => {
   fs.writeFileSync(settings, ORIGINAL);
   const call = routes();
   const dry = await call('POST', '/api/vault/connect', { dryRun: true });
@@ -109,7 +110,7 @@ test('connect: a second Connect changes nothing; a dry run writes nothing', asyn
   assert.deepEqual(snapshot(), before, 'no write, no second backup');
 });
 
-test('connect: unparsable settings are refused with the lines to paste; nothing is written', async () => {
+test('connect: unparsable settings are refused with the lines to paste; nothing is written', { skip: macOnly('vault Connect (Claude Code imports take no backslash, and Windows paths have them)') }, async () => {
   fs.writeFileSync(settings, '{ "model": "opus", }');
   const before = snapshot();
   const r = await routes()('POST', '/api/vault/connect', {});
@@ -120,7 +121,7 @@ test('connect: unparsable settings are refused with the lines to paste; nothing 
   assert.deepEqual(snapshot(), before);
 });
 
-test('connect: a rules file Deck did not write is refused; auto memory sent elsewhere is not taken over', async () => {
+test('connect: a rules file Deck did not write is refused; auto memory sent elsewhere is not taken over', { skip: macOnly('vault Connect (Claude Code imports take no backslash, and Windows paths have them)') }, async () => {
   fs.mkdirSync(path.dirname(rules));
   fs.writeFileSync(rules, 'my own rules\n');
   const call = routes();
@@ -139,7 +140,7 @@ test('connect: a rules file Deck did not write is refused; auto memory sent else
   assert.equal(JSON.parse(read(settings)).autoMemoryDirectory, '~/elsewhere');
 });
 
-test('disconnect: settings.json equals its backup byte for byte and the rules file is gone', async () => {
+test('disconnect: settings.json equals its backup byte for byte and the rules file is gone', { skip: macOnly('vault Connect (Claude Code imports take no backslash, and Windows paths have them)') }, async () => {
   fs.writeFileSync(settings, ORIGINAL);
   const call = routes();
   assert.equal((await call('POST', '/api/vault/connect', {})).code, 200);
@@ -152,7 +153,7 @@ test('disconnect: settings.json equals its backup byte for byte and the rules fi
   assert.equal(r.body.status.connected, false);
 });
 
-test('disconnect: no settings.json before means none after; a key added since stays', async () => {
+test('disconnect: no settings.json before means none after; a key added since stays', { skip: macOnly('vault Connect (Claude Code imports take no backslash, and Windows paths have them)') }, async () => {
   const call = routes();
   await call('POST', '/api/vault/connect', {});
   assert.equal(read(path.join(cfg, backups()[0])), '', 'an empty backup: there was no file');
@@ -190,7 +191,7 @@ test('status: auto memory files that stop loading are counted under projects/*/m
   assert.ok(MARK.startsWith('<!--'), 'the owner line is a comment Claude Code does not show');
 });
 
-test('deck vault: connect --dry-run --no-auto-memory shows the diff and writes nothing; connect, status, disconnect', async () => {
+test('deck vault: connect --dry-run --no-auto-memory shows the diff and writes nothing; connect, status, disconnect', { skip: macOnly('vault Connect (Claude Code imports take no backslash, and Windows paths have them)') }, async () => {
   const { spawnSync } = await import('node:child_process');
   const deck = (...args) => spawnSync(process.execPath, [path.join(import.meta.dirname, '..', '..', 'bin', 'deck.mjs'), 'vault', ...args], { encoding: 'utf8', env: { ...process.env, DECK_ROOT: '' } });
   fs.writeFileSync(settings, '{\n  "model": "opus"\n}\n');
@@ -209,7 +210,7 @@ test('deck vault: connect --dry-run --no-auto-memory shows the diff and writes n
   assert.equal(deck('connect', '--bogus').status, 1);
 });
 
-test('connect: two backups at the same instant get two names', () => {
+test('connect: two backups at the same instant get two names', { skip: macOnly('vault Connect (Claude Code imports take no backslash, and Windows paths have them)') }, () => {
   const now = new Date(Date.UTC(2026, 9, 21, 12));
   fs.writeFileSync(settings, '{}');
   const a = connect({ state: {}, autoMemory: false, now });

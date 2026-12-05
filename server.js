@@ -14,13 +14,19 @@ const os = require('os');
 const path = require('path');
 const net = require('net');
 const crypto = require('crypto');
-const { spawn, execFile } = require('child_process');
+const { execFile } = require('child_process');
 const { promisify } = require('util');
 const execFileP = promisify(execFile);
 // The installed app starts this gateway with launchd's PATH, where node, npm and
 // Homebrew's tools do not exist. spawn looks a command up on it and every child
 // inherits it, so it is set once, before anything starts.
 process.env.PATH = require('./lib/core/env.mjs').toolPath();
+// Windows (lib/core/win.mjs): every child is started through spawnCommand, so a
+// .cmd runs and a console program opens no window; Stop is a Ctrl-C and then
+// taskkill. On macOS spawnCommand is spawn itself.
+const { isWindows, spawnCommand, stopTree, gitBash } = require('./lib/core/win.mjs');
+const { openUrl, revealPath } = require('./lib/core/open.mjs');
+const newest = require('./lib/core/newest.mjs');
 
 const ROOT = process.env.DECK_ROOT || __dirname;  // DECK_ROOT: set by the shipped .app sidecar (Bun-compiled binary runs from inside the bundle; assets stay here)
 const PORT = Number(process.env.PORT || 8800);
@@ -71,13 +77,16 @@ function versionInfo() {
   };
 }
 
-function expandHome(p) { return p && p.replace(/^~(?=\/|$)/, os.homedir()); }
+function expandHome(p) { return p && paths.expandHome(p); }
 const expand = expandHome;
 
 // ---------------------------------------------------------------- shell helpers
 // git/gh run through here. Never throws to the caller unless asked — most call
 // sites want "" / null on failure (a repo with no upstream, no remote, etc.).
+// On Windows through spawnCommand, so a project's ./gradlew finds gradlew.bat.
+const { runOk } = require('./lib/core/proc.mjs');
 async function run(cmd, args, cwd) {
+  if (isWindows) return (await runOk(cmd, args, { cwd: cwd ? expand(cwd) : undefined, maxBuffer: 4 * 1024 * 1024 })).trim();
   const { stdout } = await execFileP(cmd, args, { cwd: cwd ? expand(cwd) : undefined, maxBuffer: 4 * 1024 * 1024 });
   return stdout.trim();
 }
@@ -86,8 +95,10 @@ const runSafe = async (cmd, args, cwd) => { try { return await run(cmd, args, cw
 // Newest file matching a bash glob (supports * and **). Null if none.
 // Guard: with no match + nullglob the pattern vanishes and a bare `ls` would list
 // cwd — so expand into an array and only `ls` when it's non-empty.
+// Windows has no bash of its own for this: lib/core/newest.mjs does it in Node.
 async function newestFile(glob) {
   if (!glob) return null;
+  if (isWindows) return newest.newestMatch(expand(glob));
   const out = await runSafe('bash', ['-c', `shopt -s globstar nullglob; arr=(${expand(glob)}); ((\${#arr[@]})) && ls -td "\${arr[@]}" 2>/dev/null | head -1`]);
   return out || null;
 }
@@ -95,6 +106,7 @@ async function newestFile(glob) {
 async function newestMtime(dir) {
   const d = expand(dir);
   if (!d || !fs.existsSync(d)) return 0;
+  if (isWindows) return newest.newestMtimeUnder(d);
   const out = await runSafe('bash', ['-c', `find '${d}' -type f -not -path '*/.git/*' -not -path '*/build/*' -exec stat -f '%m' {} + 2>/dev/null | sort -rn | head -1`]);
   const t = parseInt(out, 10);
   return Number.isFinite(t) ? t * 1000 : 0;
@@ -412,7 +424,7 @@ async function startTool(id, m, prelaunch) {
   const cmd = toolCmd(m, cfg);
   const [bin, spawnArgs] = resolveSpawn([...cmd, ...args], cwd, steps, [...cmd.slice(1), ...args]);
   const { DECK_VAULT: _ownVault, ...inherited } = process.env;
-  const child = spawn(bin, spawnArgs, { cwd, env: { ...inherited, ...appEnv(m), ...env }, detached: true });
+  const child = spawnCommand(bin, spawnArgs, { cwd, env: { ...inherited, ...appEnv(m), ...env }, detached: true });
   procs[id] = { child, logs: [], startedAt: Date.now() };
   v2.onLaunch(id);
   pushLog(id, `[deck] started: ${cmd.join(' ')} ${args.join(' ')}${prelaunchNote(steps)}`);
@@ -431,17 +443,14 @@ function stopTool(id, m) {
 }
 
 // ---------------------------------------------------------------- open in Finder
-// A web page in the default browser. DECK_OPEN names another command for the
-// tests, which must not open the user's browser.
-function openUrl(url) {
-  execFile(process.env.DECK_OPEN || 'open', [url], () => {});
-}
-
+// A web page in the default browser (openUrl), and a folder or the folder a
+// file is in in the Finder or File Explorer: lib/core/open.mjs. DECK_OPEN
+// names another command for the tests, which must not open the user's browser.
 function openInFinder(rawPath) {
   const p = expand(rawPath);
   if (!fs.existsSync(p)) throw new Error('path not found: ' + p);
   const isDir = fs.statSync(p).isDirectory();
-  execFile('open', isDir ? [p] : ['-R', p]); // -R reveals the file selected in its folder
+  revealPath(p, isDir);
   return isDir ? 'opened folder' : 'revealed file';
 }
 
@@ -475,10 +484,12 @@ function launchScript(cmdArr, dir, steps) {
 
 // Resolves what to actually hand to spawn(): the command itself when there are
 // no prelaunch steps, otherwise the bash wrapper that runs them and execs it.
+// On Windows the same script runs in Git for Windows' bash.
 function resolveSpawn(cmdArr, dir, steps, bareArgs) {
-  return steps.length
-    ? ['/bin/bash', ['-lc', launchScript(cmdArr, dir, steps)]]
-    : [expand(cmdArr[0]), bareArgs || cmdArr.slice(1)];
+  if (!steps.length) return [expand(cmdArr[0]), bareArgs || cmdArr.slice(1)];
+  const bash = isWindows ? gitBash() : '/bin/bash';
+  if (!bash) throw new Error('prelaunch steps run in bash, and no Git for Windows was found beside git on the PATH');
+  return [bash, ['-lc', launchScript(cmdArr, dir, steps)]];
 }
 const prelaunchNote = steps =>
   steps.length ? ` (after ${steps.length} prelaunch step${steps.length > 1 ? 's' : ''})` : '';
@@ -489,7 +500,7 @@ function spawnRaw(key, cmdArr, cwd, env, prelaunch) {
   if (!fs.existsSync(dir)) throw new Error(`cwd not found: ${dir}`);
   const steps = prelaunch || [];
   const [bin, args] = resolveSpawn(cmdArr, dir, steps);
-  const child = spawn(bin, args, { cwd: dir, env: { ...process.env, ...(env || {}) }, detached: true });
+  const child = spawnCommand(bin, args, { cwd: dir, env: { ...process.env, ...(env || {}) }, detached: true });
   procs[key] = { child, logs: [], startedAt: Date.now() };
   v2.onLaunch(key);
   pushLog(key, `[deck] started: ${cmdArr.join(' ')}${prelaunchNote(steps)}`);
@@ -515,10 +526,18 @@ function spawnRaw(key, cmdArr, cwd, env, prelaunch) {
 // group get a SIGTERM, the same grace and a SIGKILL. A SIGTERM to the whole
 // group at once would reach QEMU beside the wrapper and cut the clean
 // shutdown short. A second Stop while this runs gets the same promise.
+//
+// Windows has neither SIGTERM nor process groups (lib/core/win.mjs): the
+// tool's console gets a Ctrl-C, which reaches everything in it at once, as a
+// terminal's does, then the grace, then taskkill of what is left of the tree.
 function stopProc(key, graceMs = 5000) {
   const p = procs[key];
   if (p && p.stopping) return p.stopping;
   if (!alive(p)) return Promise.resolve(null);
+  if (isWindows) {
+    p.stopping = stopTree(p.child, graceMs, line => pushLog(key, line)).then(r => { p.stopping = null; return r; });
+    return p.stopping;
+  }
   const pgid = p.child.pid;
   p.stopping = new Promise(resolve => {
     const t = setTimeout(() => { if (alive(p)) p.child.kill('SIGKILL'); }, graceMs);
@@ -1101,6 +1120,7 @@ async function handle(req, res) {
       // The folder goes in as $1, never into the script: an adopted vault's
       // path is whatever the user picked, quotes included.
       const v = vaultDir();
+      if (isWindows) return json(res, 200, { notes: (v ? newest.recentNotes(v, 14) : []).map(p => ({ name: path.basename(p, '.md'), path: p })) });
       const out = !v ? '' : await runSafe('bash', ['-c', `find "$1" -name '*.md' -not -path '*/.*' -type f -exec stat -f '%m%t%N' {} + 2>/dev/null | sort -rn | head -14`, 'recent', v]);
       const notes = out.split('\n').filter(Boolean).map(l => { const p = l.split('\t')[1]; return p ? { name: path.basename(p, '.md'), path: p } : null; }).filter(Boolean);
       return json(res, 200, { notes });
@@ -1168,3 +1188,5 @@ function shutdownGroups() {
 }
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
+// Windows delivers no SIGTERM; Ctrl-Break in the gateway's console is the other key.
+if (isWindows) process.on('SIGBREAK', shutdown);

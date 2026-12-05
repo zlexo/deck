@@ -6,6 +6,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { homeEnv, spawnNode } from '../fixtures/env.mjs';
 
 // Stop, Restart and quit take down what a tool started, not only the tool.
 // Emoton's `preview` (the launcher here) spawns Remotion Studio (the studio)
@@ -18,6 +19,15 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const gone = pid => { try { process.kill(pid, 0); return false; } catch { return true; } };
 const portFree = port => new Promise(r => { const s = net.createServer(); s.once('error', () => r(false)); s.listen(port, '127.0.0.1', () => s.close(() => r(true))); });
 
+// Windows has no SIGTERM: Deck stops a tool there with a Ctrl-C to its console
+// (lib/core/win.mjs), which every process in it gets at once, as SIGINT. So
+// there the studio listens for SIGINT, and the VM shuts down cleanly on the
+// Ctrl-C it gets itself, its wrapper waiting for it. What only a signal to the
+// tool alone can do (the wrapper shutting its VM down) is macOS only.
+const WIN = process.platform === 'win32';
+const STOP = WIN ? 'SIGINT' : 'SIGTERM';
+const POSIX_ONLY = WIN && 'Windows: the Ctrl-C reaches every process in the tool\'s console at once; nothing signals the tool alone';
+
 // Every process notes "<what> <name> <pid>" in a journal the test shares, so
 // the order of the lines is the order of the events: a launcher or wrapper
 // notes "launch", the process it starts "start".
@@ -26,14 +36,21 @@ const note = what => fs.appendFileSync(journal, what + ' ' + name + ' ' + proces
 setTimeout(() => process.exit(0), 60000); // never outlives an interrupted run
 `;
 // Starts the studio with its stdio and has no SIGTERM handler of its own, as
-// Emoton's preview does.
+// Emoton's preview does. On Windows a node process ends what it started itself
+// when it exits, so the launcher starts the studio through cmd.exe there, as
+// npm runs a script: what cmd starts outlives the launcher, with a parent that
+// is gone, as the studio outlives it at PPID 1 on macOS.
 const LAUNCHER = NOTE + `note('launch');
-require('child_process').spawn(process.execPath, [__dirname + '/studio.js', ...process.argv.slice(2)], { stdio: 'inherit' });
+const args = [process.execPath, __dirname + '/studio.js', ...process.argv.slice(2)];
+const q = s => '"' + s + '"';
+${WIN
+    ? "require('child_process').spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', q(args.map(q).join(' '))], { stdio: 'inherit', windowsVerbatimArguments: true });"
+    : "require('child_process').spawn(args[0], args.slice(1), { stdio: 'inherit' });"}
 `;
 // Holds the port. Exits on SIGTERM, or with "stubborn" ignores it.
 const STUDIO = NOTE + `const [, , port, mode] = process.argv.slice(2);
 note('start');
-process.on('SIGTERM', () => { note('term'); if (mode !== 'stubborn') process.exit(0); });
+process.on('${STOP}', () => { note('term'); if (mode !== 'stubborn') process.exit(0); });
 require('net').createServer().listen(Number(port), '127.0.0.1', () => console.log('ready'));
 `;
 // The course VM: the wrapper shuts its child down cleanly on SIGTERM (SIGUSR2
@@ -41,10 +58,10 @@ require('net').createServer().listen(Number(port), '127.0.0.1', () => console.lo
 // the child cuts it off instead.
 const WRAPPER = NOTE + `note('launch');
 const vm = require('child_process').spawn(process.execPath, [__dirname + '/vm.js', ...process.argv.slice(2)], { stdio: 'inherit' });
-process.on('SIGTERM', () => { vm.kill('SIGUSR2'); vm.once('exit', () => process.exit(0)); });
+${WIN ? "process.on('SIGINT', () => vm.once('exit', () => process.exit(0)));" : "process.on('SIGTERM', () => { vm.kill('SIGUSR2'); vm.once('exit', () => process.exit(0)); });"}
 `;
 const VM = NOTE + `note('start');
-process.on('SIGUSR2', () => setTimeout(() => { note('clean'); process.exit(0); }, 500));
+process.on('${WIN ? 'SIGINT' : 'SIGUSR2'}', () => setTimeout(() => { note('clean'); process.exit(0); }, 500));
 process.on('SIGTERM', () => { note('cut'); process.exit(0); });
 console.log('ready');
 `;
@@ -73,9 +90,9 @@ async function gateway(t) {
   }));
 
   const port = await freePort();
-  const child = spawn(process.execPath, ['server.js'], {
+  const child = spawnNode(['server.js'], {
     cwd: ROOT,
-    env: { PATH: process.env.PATH, HOME: tmp, PORT: String(port), DECK_CONFIG: config, DECK_DATA: path.join(tmp, 'data'), DECK_VAULT: path.join(tmp, 'vault'), DECK_NO_BACKGROUND: '1', DECK_CLI: 'off' },
+    env: { PATH: process.env.PATH, ...homeEnv(tmp), PORT: String(port), DECK_CONFIG: config, DECK_DATA: path.join(tmp, 'data'), DECK_VAULT: path.join(tmp, 'vault'), DECK_NO_BACKGROUND: '1', DECK_CLI: 'off' },
     stdio: 'ignore',
   });
   const exited = new Promise(r => child.once('exit', code => r(code)));
@@ -84,8 +101,9 @@ async function gateway(t) {
   // pids of the processes called name that noted what, in order
   const pids = (name, what = 'start') => lines().filter(l => l.startsWith(`${what} ${name} `)).map(l => Number(l.split(' ')[2]));
   t.after(() => {
-    for (const pid of [child.pid, ...lines().map(l => Number(l.split(' ')[2]))]) try { process.kill(pid, 'SIGKILL'); } catch {}
-    fs.rmSync(tmp, { recursive: true, force: true });
+    child.killTree();
+    for (const pid of lines().map(l => Number(l.split(' ')[2]))) try { process.kill(pid, 'SIGKILL'); } catch {}
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   });
   const until = async (ok, what, ms = 10000) => {
     for (const end = Date.now() + ms; !(await ok());) {
@@ -163,7 +181,7 @@ describe('Stop takes down what a tool started', { concurrency: true }, () => {
     await g.until(() => gone(studio), 'the studio is killed after its 1.5 s grace', 5000);
   });
 
-  test('the tool gets the SIGTERM first and alone: the VM wrapper shuts its VM down cleanly', async t => {
+  test('the tool gets the SIGTERM first and alone: the VM wrapper shuts its VM down cleanly', { skip: POSIX_ONLY }, async t => {
     const g = await gateway(t);
     await g.start('/api/tools/vm');
     const [vm] = g.pids('vm');

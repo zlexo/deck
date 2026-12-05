@@ -95,7 +95,7 @@ test('status: installed by Deck (with an update badge), a dev checkout of yours,
   assert.equal(s.updateAvailable, true);
   assert.equal(statusOf(entry, { installed: { school: { version: { tag: 'v1.2.0' } } }, manifests: {} }).updateAvailable, false);
   const dev = statusOf(entry, { installed: {}, manifests: { school: { id: 'school', _dir: path.join(os.homedir(), 'code', 'school') } } });
-  assert.deepEqual(dev, { status: 'dev', dir: '~/code/school', latest: 'v1.2.0' });
+  assert.deepEqual(dev, { status: 'dev', dir: path.join('~', 'code', 'school'), latest: 'v1.2.0' });
   const inApps = statusOf(entry, { installed: {}, manifests: { school: { id: 'school', _dir: appDir('school') } } });
   assert.equal(inApps.status, 'available', 'a folder in the apps dir that Deck did not record is not a dev checkout');
   assert.equal(statusOf({ manifest: null }, { installed: {}, manifests: {} }).status, 'unusable');

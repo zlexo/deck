@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { macOnly } from '../fixtures/env.mjs';
 import { tmp, sh, write, key, log, staged, remoteHead, otherMac, adopted } from './git-fixture.mjs';
 
 const { QUIET_MS } = await import('../../lib/vault/git.mjs');
@@ -121,7 +122,7 @@ test('mirror: a file git ignores in Memory/ is never deleted or overwritten', as
   assert.ok(!fs.existsSync(path.join(s.dir, 'Memory/a.md')), 'nothing mirrored');
 });
 
-test('mirror: a source file named "*.md" never pulls a held file into the commit', async () => {
+test('mirror: a source file named "*.md" never pulls a held file into the commit', { skip: macOnly('a file named *.md (Windows file names cannot hold *)') }, async () => {
   const mem = memory({ 'k.md': 'clean\n' });
   const s = adopted({ vault: { memoryMirror: mem } });
   await s.vg.pushNow();

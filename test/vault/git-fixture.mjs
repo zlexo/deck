@@ -12,7 +12,7 @@ import { execFileSync } from 'node:child_process';
 export const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'deck-vault-git-')));
 after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 // No global or system git config, so the repo-local Deck identity is what commits.
-Object.assign(process.env, { HOME: path.join(tmp, 'home'), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(tmp, 'gitconfig'),
+Object.assign(process.env, { HOME: path.join(tmp, 'home'), USERPROFILE: path.join(tmp, 'home'), GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: path.join(tmp, 'gitconfig'),
   DECK_DATA: path.join(tmp, 'data'), DECK_CONFIG: path.join(tmp, 'config'), CLAUDE_CONFIG_DIR: path.join(tmp, 'claude') });
 delete process.env.DECK_VAULT;
 fs.mkdirSync(process.env.HOME);

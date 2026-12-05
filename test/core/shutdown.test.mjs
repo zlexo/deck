@@ -6,6 +6,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { macOnly, spawnNode } from '../fixtures/env.mjs';
 
 // The real server.js with two tools: `save` needs 2.8 s after SIGTERM to
 // finish (a world save) and `stubborn` ignores SIGTERM, so only its 3 s grace
@@ -14,6 +15,9 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const freePort = () => new Promise(r => { const s = net.createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
 const gone = pid => { try { process.kill(pid, 0); return false; } catch { return true; } };
+// Windows has no SIGTERM: Deck stops a process there with a Ctrl-C, which
+// Node reports as SIGINT (lib/core/win.mjs).
+const STOP = process.platform === 'win32' ? 'SIGINT' : 'SIGTERM';
 
 async function gateway(t) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'deck-shutdown-'));
@@ -23,17 +27,17 @@ async function gateway(t) {
   fs.writeFileSync(path.join(config, 'state.json'), JSON.stringify({ scanRoots: [] }));
   const tools = {
     save: {
-      cmd: [process.execPath, '-e', `process.on('SIGTERM', () => setTimeout(() => { require('fs').writeFileSync(process.argv[1], 'saved'); process.exit(0); }, 2800)); console.log('ready'); setInterval(() => {}, 1000)`, saved],
+      cmd: [process.execPath, '-e', `process.on('${STOP}', () => setTimeout(() => { require('fs').writeFileSync(process.argv[1], 'saved'); process.exit(0); }, 2800)); console.log('ready'); setInterval(() => {}, 1000)`, saved],
       stopGraceMs: 8000,
     },
-    stubborn: { cmd: [process.execPath, '-e', `process.on('SIGTERM', () => {}); console.log('ready'); setInterval(() => {}, 1000)`], stopGraceMs: 3000 },
+    stubborn: { cmd: [process.execPath, '-e', `process.on('${STOP}', () => {}); console.log('ready'); setInterval(() => {}, 1000)`], stopGraceMs: 3000 },
     late: { cmd: [process.execPath, '-e', 'setInterval(() => {}, 1000)'] },
   };
   for (const [id, m] of Object.entries(tools))
     fs.writeFileSync(path.join(config, 'tools', `${id}.json`), JSON.stringify({ id, name: id, cwd: tmp, ...m }));
 
   const port = await freePort();
-  const child = spawn(process.execPath, ['server.js'], {
+  const child = spawnNode(['server.js'], {
     cwd: ROOT,
     env: { ...process.env, PORT: String(port), DECK_CONFIG: config, DECK_DATA: path.join(tmp, 'data'), DECK_VAULT: path.join(tmp, 'vault'), DECK_NO_BACKGROUND: '1' },
     stdio: 'ignore',
@@ -42,8 +46,9 @@ async function gateway(t) {
   const api = (p, method = 'GET') => fetch(`http://127.0.0.1:${port}${p}`, { method }).then(async r => ({ status: r.status, body: await r.json() }));
   const pids = [];
   t.after(() => {
-    for (const pid of [child.pid, ...pids]) try { process.kill(pid, 'SIGKILL'); } catch {}
-    fs.rmSync(tmp, { recursive: true, force: true });
+    child.killTree();
+    for (const pid of pids) try { process.kill(pid, 'SIGKILL'); } catch {}
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   });
   for (let i = 0; i < 100; i++) {
     try { if ((await api('/api/version')).status === 200) break; } catch {}
@@ -75,7 +80,7 @@ test('POST /api/shutdown stops every tool within its grace, then the gateway exi
 
 // The shell needs these when the gateway outlives the wait it was told:
 // it SIGKILLs the gateway and stops each tool's group itself.
-test('the shutdown answer lists the process group of every tool it stops', async t => {
+test('the shutdown answer lists the process group of every tool it stops', { skip: macOnly('process groups') }, async t => {
   const g = await gateway(t);
   const pgid = pid => Number(spawnSync('ps', ['-o', 'pgid=', '-p', String(pid)], { encoding: 'utf8' }).stdout.trim());
   for (const pid of g.pids) assert.equal(pgid(pid), pid, `tool ${pid} leads a process group of its own`);
@@ -84,7 +89,7 @@ test('the shutdown answer lists the process group of every tool it stops', async
   await g.done();
 });
 
-test('SIGTERM runs the same shutdown', async t => {
+test('SIGTERM runs the same shutdown', { skip: macOnly('a SIGTERM from another process (Windows ends the process outright)') }, async t => {
   const g = await gateway(t);
   g.child.kill('SIGTERM');
   const exit = await g.done();
@@ -104,7 +109,7 @@ test('nothing starts once the shutdown has begun', async t => {
   await g.done();
 });
 
-test('a second Ctrl-C quits at once and leaves the tools running', async t => {
+test('a second Ctrl-C quits at once and leaves the tools running', { skip: macOnly('tools that outlive the gateway (on Windows they end with it)') }, async t => {
   const g = await gateway(t);
   g.child.kill('SIGINT');
   await new Promise(r => setTimeout(r, 300));

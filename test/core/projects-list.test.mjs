@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import os from 'node:os';
 import { gateway, freePort, sleep } from '../fixtures/gateway.mjs';
 
 // The projects list feeds the rail and the tab bar every few seconds, so it
@@ -13,7 +14,7 @@ test('the list names each project\'s tools and the servers Deck runs for it', as
   const { api } = await gateway(t, {
     tools: [{ id: 'one', group: 'Demo', cmd: server(await freePort()) }, { id: 'two', projects: ['Demo', 'Other'], cmd: server(await freePort()) }, { id: 'stray', group: 'Nobody' }],
     projects: [
-      { id: 'demo', name: 'Demo', repos: [], servers: [{ id: 'srv', label: 'Demo server', cmd: server(port), cwd: '/tmp', port }] },
+      { id: 'demo', name: 'Demo', repos: [], servers: [{ id: 'srv', label: 'Demo server', cmd: server(port), cwd: os.tmpdir(), port }] },
       { id: 'other', name: 'Other', repos: [] },
     ],
   });
