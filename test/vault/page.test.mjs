@@ -7,12 +7,13 @@ import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { useHome } from '../fixtures/env.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'deck-vault-page-')));
 const home = path.join(tmp, 'home');
 fs.mkdirSync(home);
-process.env.HOME = home;
+useHome(home);
 process.env.DECK_DATA = path.join(tmp, 'data');
 process.env.DECK_CONFIG = path.join(tmp, 'config');
 delete process.env.DECK_VAULT;

@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { homeEnv } from '../fixtures/env.mjs';
 
 // The live check's guards, run against a home of their own: the real folders
 // it must never use are made here, each reached through a symlink, so a guard
@@ -27,7 +28,7 @@ after(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 function check(env) {
   const base = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDE|ANTHROPIC|CHECK_VAULT)/.test(k)));
-  const r = spawnSync(process.execPath, [SCRIPT], { env: { ...base, HOME: home, DECK_CLI: 'off', ...env }, encoding: 'utf8', timeout: 20000 });
+  const r = spawnSync(process.execPath, [SCRIPT], { env: { ...base, ...homeEnv(home), DECK_CLI: 'off', ...env }, encoding: 'utf8', timeout: 20000 });
   return { code: r.status, out: r.stdout + r.stderr };
 }
 const empty = d => fs.readdirSync(d).length === 0;

@@ -6,6 +6,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { homeEnv, spawnNode } from '../fixtures/env.mjs';
 
 // Opening a project site or a tool whose dev server is still starting gave a
 // blank tab that never recovered (2026-11-30: Modplex Studio from Deck). The
@@ -38,17 +39,17 @@ async function gateway(t, { tools = [], projects = [], env = {} }) {
   for (const p of projects) fs.writeFileSync(path.join(config, 'projects', `${p.id}.json`), JSON.stringify(p));
 
   const port = await freePort();
-  const child = spawn(process.execPath, ['server.js'], {
+  const child = spawnNode(['server.js'], {
     cwd: ROOT,
-    env: { PATH: process.env.PATH, HOME: tmp, PORT: String(port), DECK_CONFIG: config, DECK_DATA: path.join(tmp, 'data'), DECK_VAULT: path.join(tmp, 'vault'), DECK_NO_BACKGROUND: '1', DECK_CLI: 'off', ...env },
+    env: { PATH: process.env.PATH, ...homeEnv(tmp), PORT: String(port), DECK_CONFIG: config, DECK_DATA: path.join(tmp, 'data'), DECK_VAULT: path.join(tmp, 'vault'), DECK_NO_BACKGROUND: '1', DECK_CLI: 'off', ...env },
     stdio: 'ignore',
   });
   const api = (p, method = 'GET') => fetch(`http://127.0.0.1:${port}${p}`, { method }).then(async r => ({ status: r.status, body: await r.json().catch(() => null) }));
   t.after(async () => {
     await fetch(`http://127.0.0.1:${port}/api/shutdown`, { method: 'POST' }).catch(() => {});
     await sleep(300);
-    try { process.kill(child.pid, 'SIGKILL'); } catch {}
-    fs.rmSync(tmp, { recursive: true, force: true });
+    child.killTree();
+    fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   });
   for (const end = Date.now() + 10000; !(await api('/api/version').then(r => r.status === 200, () => false));) {
     if (Date.now() > end) throw new Error('the gateway did not answer');

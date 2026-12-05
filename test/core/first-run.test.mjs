@@ -28,7 +28,7 @@ test('first run: the examples are copied in, {deck} becomes the checkout, and th
   setDeckRoot(root);
   process.env.DECK_CONFIG = path.join(tmp, 'cfg-fresh');
   const copied = seedFromExamples();
-  assert.deepEqual(copied.sort(), ['folders.json', 'projects/deck.json', 'tools/hello.json', 'tools/ticker.json']);
+  assert.deepEqual(copied.map(rel => rel.split(path.sep).join('/')).sort(), ['folders.json', 'projects/deck.json', 'tools/hello.json', 'tools/ticker.json']);
   const read = rel => JSON.parse(fs.readFileSync(path.join(process.env.DECK_CONFIG, rel), 'utf8'));
   assert.equal(read('tools/hello.json').cwd, `${tildify(root)}/examples/hello`);
   assert.equal(read('tools/hello.json').url, 'http://localhost:{port}', 'other placeholders are left for the gateway');

@@ -32,9 +32,23 @@ const post = (headers = {}) => fetch(`http://127.0.0.1:${port}/api/vault/capture
   method: 'POST', headers: { 'content-type': 'text/plain', ...headers }, body: '{"text":""}',
 });
 
+// The local addresses listening on a port: from lsof on macOS; from netstat on
+// Windows, where a listening socket is the one with no remote address (the
+// state column is in the system's language).
+function listening(p) {
+  if (process.platform !== 'win32') {
+    const out = spawnSync('lsof', ['-nP', `-iTCP:${p}`, '-sTCP:LISTEN'], { encoding: 'utf8' }).stdout;
+    return { out, addrs: out.split('\n').slice(1).filter(Boolean).map(l => l.trim().split(/\s+/)[8]) };
+  }
+  const out = ['TCP', 'TCPv6'].map(proto => spawnSync('netstat', ['-ano', '-p', proto], { encoding: 'utf8' }).stdout).join('\n');
+  const addrs = out.split(/\r?\n/).map(l => l.trim().split(/\s+/))
+    .filter(w => /^TCP/i.test(w[0]) && w[1] && w[1].endsWith(`:${p}`) && /^(0\.0\.0\.0|\[::\]):0$/.test(w[2]))
+    .map(w => w[1]);
+  return { out: out.slice(0, 4000), addrs };
+}
+
 test('the gateway listens on loopback only', () => {
-  const out = spawnSync('lsof', ['-nP', `-iTCP:${port}`, '-sTCP:LISTEN'], { encoding: 'utf8' }).stdout;
-  const addrs = out.split('\n').slice(1).filter(Boolean).map(l => l.trim().split(/\s+/)[8]);
+  const { out, addrs } = listening(port);
   assert.ok(addrs.length >= 1, out);
   for (const a of addrs) assert.match(a, /^(127\.0\.0\.1|\[::1\]):\d+$/, `listening on ${a}`);
 });

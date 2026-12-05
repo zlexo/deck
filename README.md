@@ -25,6 +25,30 @@ The first run copies the examples into Deck's config folder (a web server, a
 ticker, and Deck itself as a project), so there is something to start right
 away. `deck config` shows where that folder is.
 
+### On Windows
+
+Deck runs from its checkout on Windows, in an app window of Chrome or Edge
+instead of the native shell:
+
+```powershell
+git clone https://github.com/zlexo/deck; cd deck
+npm install
+powershell -ExecutionPolicy Bypass -File scripts\windows\install-shortcut.ps1
+```
+
+That puts **Deck** and **Quit Deck** in the Start menu. Deck starts the
+gateway in the background when it is not running and opens the page; Quit
+Deck stops every tool within its grace, then the gateway. Config and data
+live in `%APPDATA%\Deck`.
+
+Tools and project servers start, stop and restart as on macOS. A `.cmd` such
+as npm runs through cmd.exe. Stop is a Ctrl-C to the tool's console, then
+taskkill after the tool's grace. Prelaunch steps run in Git for Windows'
+bash. The cleanup drawer, the orphan sweep, the Java meter, swap, API keys
+from the Keychain, vault Connect and the CI runner are macOS only for now,
+and the jobs that run on their own (vault git, the review queue, CI recovery)
+stay off.
+
 ## What it does
 
 ### Tools and projects
@@ -328,7 +352,8 @@ was killed) is stopped the same way when the app starts again.
 ## Requirements
 
 macOS, Node 22.12 or newer, git. `gh` for reviews and merges. For reviews,
-either an Anthropic API key or Claude Code logged in.
+either an Anthropic API key or Claude Code logged in. Windows needs Git for
+Windows and Chrome or Edge (see [On Windows](#on-windows)).
 
 ## Development
 

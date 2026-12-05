@@ -79,7 +79,7 @@ test('cli: deck review exits 0 on a pass, 2 when blocked, 3 when the kit could n
   setup([{ verdict: 'pass_with_notes', summary: 's', findings: [finding()] }]);
   assert.equal(await run(['perdix', '7']), 0);
   assert.match(out[0], /^out: perdix#7 at \w{7}: pass with notes \(0 blockers, 1 other, 0 dropped\), review\.normal claude-sonnet-5-5, \$0\.10$/);
-  assert.match(out[1], /^out: record: .*reviews\/perdix\/7-[0-9a-f]{40}\.md$/);
+  assert.match(out[1], /^out: record: .*reviews[\\/]perdix[\\/]7-[0-9a-f]{40}\.md$/);
   fs.rmSync(DATA, { recursive: true, force: true });
   setup([{ verdict: 'blocked', summary: 's', findings: [finding({ severity: 'blocker' })] }], [{ real: true, why: 'w' }]);
   assert.equal(await run(['perdix', '7']), 2);

@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync, spawn } from 'node:child_process';
+import { macOnly } from '../fixtures/env.mjs';
 
 const tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'deck-guard-')));
 process.env.DECK_DATA = path.join(tmp, 'data');
@@ -62,7 +63,7 @@ test('bench verdict: refuses on low memory or another Minecraft running', () => 
   assert.equal(benchVerdict(s(3 * GB, [{ pid: 9, kind: 'gradle-daemon' }]), T).ok, true);
 });
 
-test('orphans: only parent-1 dev processes of this user, never this process', async () => {
+test('orphans: only parent-1 dev processes of this user, never this process', { skip: macOnly('the orphan sweep') }, async () => {
   const me = process.getuid();
   const home = os.homedir();
   const procs = [
@@ -82,7 +83,7 @@ test('orphans: only parent-1 dev processes of this user, never this process', as
   assert.equal(orphanKind('/bin/bash -c sleep 5'), null);
 });
 
-test('orphans: a real orphan is killed, a reused pid is refused', async () => {
+test('orphans: a real orphan is killed, a reused pid is refused', { skip: macOnly('the orphan sweep') }, async () => {
   // A disposable orphan named ffmpeg: a background `sleep` whose argv[0] is
   // ffmpeg, left behind when its bash exits.
   const r = spawnSync('bash', ['-c', '(exec -a ffmpeg sleep 120) > /dev/null 2>&1 & echo $!'], { encoding: 'utf8' });
@@ -149,7 +150,7 @@ function world() {
 
 const labels = s => s.targets.map(t => t.label).sort();
 
-test('cleanup scan: offers only generated things, with sizes and what rebuilds them', async () => {
+test('cleanup scan: offers only generated things, with sizes and what rebuilds them', { skip: macOnly('the cleanup drawer') }, async () => {
   const { roots, repo } = world();
   const s = await scan(roots, { procs: [] });
   const name = path.basename(repo);
@@ -167,7 +168,7 @@ test('cleanup scan: offers only generated things, with sizes and what rebuilds t
   assert.ok(!JSON.stringify(s).includes('unrelated'));
 });
 
-test('cleanup scan: a folder in use by a running process is left out', async () => {
+test('cleanup scan: a folder in use by a running process is left out', { skip: macOnly('the cleanup drawer') }, async () => {
   const { roots, repo } = world();
   const procs = [{ pid: 5, cmd: `${repo}/build/mac-release/app/perdix --frames 5` }];
   const s = await scan(roots, { procs });
@@ -177,7 +178,7 @@ test('cleanup scan: a folder in use by a running process is left out', async () 
   assert.ok(!labels(busy).some(l => l.includes('Gradle caches')), 'no deep clean while Gradle runs');
 });
 
-test('cleanup: removes what was chosen and nothing else; deep needs deep', async () => {
+test('cleanup: removes what was chosen and nothing else; deep needs deep', { skip: macOnly('the cleanup drawer') }, async () => {
   const { roots, repo } = world();
   const s = await scan(roots, { procs: [] });
   const pick = s.targets.filter(t => !t.deep).map(t => t.id);
@@ -201,7 +202,7 @@ test('cleanup: removes what was chosen and nothing else; deep needs deep', async
   assert.ok(!fs.existsSync(roots.gradleCaches));
 });
 
-test('cleanup: a folder that stopped being generated between scan and clean is refused', async () => {
+test('cleanup: a folder that stopped being generated between scan and clean is refused', { skip: macOnly('the cleanup drawer') }, async () => {
   const { roots, repo } = world();
   const s = await scan(roots, { procs: [] });
   const t = s.targets.find(t => t.label.endsWith('2 build folders'));

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { setupEnv, makeRepo, stateFor, holdLock, until, sh } from './fixtures.mjs';
 
 const tmp = setupEnv('deck-ci-routes-');
@@ -151,7 +152,7 @@ test('deck ci: exit 0 green, 1 red, 3 error; --status reads the record', async (
 test('deck ci through bin/deck.mjs: state.json from DECK_ROOT, exit codes from the record', () => {
   const st = state();
   fs.writeFileSync(path.join(process.env.DECK_ROOT, 'state.json'), JSON.stringify(st));
-  const bin = path.join(path.dirname(path.dirname(path.dirname(new URL(import.meta.url).pathname))), 'bin', 'deck.mjs');
+  const bin = path.join(path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url)))), 'bin', 'deck.mjs');
   const env = { ...process.env };
   const sha = head();
   const runIt = (...a) => spawnSync(process.execPath, [bin, 'ci', ...a], { env, encoding: 'utf8', timeout: 60000 });

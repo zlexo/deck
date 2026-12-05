@@ -2,6 +2,7 @@ import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { macOnly } from '../fixtures/env.mjs';
 import { setupEnv, makeRepo, stateFor, holdLock, until, git, noGithub, sh } from './fixtures.mjs';
 
 const tmp = setupEnv('deck-ci-runner-');
@@ -30,7 +31,7 @@ async function runOnce(runner, target) {
 }
 const noLocks = sha => ['ci', 'heavy', runLockName('fake', sha)].filter(l => lockHolder(l));
 
-test('a run checks the exact head out under the data folder, runs the jobs in order there, never in the checkout, and removes it', async () => {
+test('a run checks the exact head out under the data folder, runs the jobs in order there, never in the checkout, and removes it', { skip: macOnly('CI jobs run as bash in process groups, and Git Bash paths and pids are not Windows ones') }, async () => {
   const sha = head();
   const r = runnerWith([
     { name: 'first', cmd: sh('pwd; git rev-parse HEAD; echo made > marker.txt') },
@@ -102,7 +103,7 @@ test('a command that cannot start is red with the reason, and the run goes on to
   assert.match(rec.jobs[0].summary.reason, /could not start no-such-command-xyz/);
 });
 
-test('a job past its timeout is red with the reason, its process group is killed, and the rest are skipped', async () => {
+test('a job past its timeout is red with the reason, its process group is killed, and the rest are skipped', { skip: macOnly('CI jobs run as bash in process groups, and Git Bash paths and pids are not Windows ones') }, async () => {
   const sha = head();
   const mark = path.join(tmp, 'timeout-grandchild.pid');
   const r = runnerWith([
@@ -121,7 +122,7 @@ test('a job past its timeout is red with the reason, its process group is killed
   assert.match(fs.readFileSync(rec.jobs[0].log, 'utf8'), /timed out after 0.01 min/);
 });
 
-test('what a green job leaves running is stopped: its process group, and orphans that name its worktree', async () => {
+test('what a green job leaves running is stopped: its process group, and orphans that name its worktree', { skip: macOnly('CI jobs run as bash in process groups, and Git Bash paths and pids are not Windows ones') }, async () => {
   const sha = head();
   const inGroup = path.join(tmp, 'left-in-group.pid'), orphan = path.join(tmp, 'left-orphan.pid');
   // A background sleep stays in the job's group; a process that made its own
@@ -322,7 +323,7 @@ test('a run does not start with less free disk than ci.minFreeDiskGB: an error t
   assert.equal(ok.status, 'green');
 });
 
-test('a job is stopped when free disk falls under ci.stopBelowFreeDiskGB while it runs, and the run is an error', async () => {
+test('a job is stopped when free disk falls under ci.stopBelowFreeDiskGB while it runs, and the run is an error', { skip: macOnly('CI jobs run as bash in process groups, and Git Bash paths and pids are not Windows ones') }, async () => {
   const GB = 1024 ** 3;
   const sha = head();
   const mark = path.join(tmp, 'disk-watch-grandchild.pid');

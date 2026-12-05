@@ -62,7 +62,7 @@ test('migrate --dry-run reports and changes nothing', async () => {
   setDeckRoot(oldCheckout('co-dry'));
   const cfg = freshConfig('cfg-dry');
   const p = migrate({ dryRun: true });
-  assert.deepEqual(p.steps.map(s => [s.rel, s.action]), [
+  assert.deepEqual(p.steps.map(s => [s.rel.split(path.sep).join('/'), s.action]), [
     ['tools/a.json', 'copy'], ['tools/b.json', 'copy'], ['projects/p.json', 'copy'], ['folders.json', 'copy'], ['state.json', 'copy'],
   ]);
   assert.ok(!fs.existsSync(cfg), 'nothing written');

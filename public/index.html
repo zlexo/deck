@@ -315,7 +315,7 @@ const lvl = l => l === 'bad' ? 'bad' : l === 'warn' ? 'warn' : '';
 function renderMeters() {
   const g = guard;
   $('#mach').innerHTML = g ? `<div class="${lvl(g.ram.level)}" title="${g.ram.freePct}% of memory free"><span class="pix">RAM</span><b>${gbs(g.ram.freeBytes)}</b></div>
-    <div class="${lvl(g.swap.level)}" title="${gbs(g.swap.usedBytes)} of ${gbs(g.swap.totalBytes)} swap used"><span class="pix">Swap</span><b>${g.swap.pct}%</b></div>
+    <div class="${lvl(g.swap.level)}" title="${g.swap.na ? 'no swap figure on this system' : `${gbs(g.swap.usedBytes)} of ${gbs(g.swap.totalBytes)} swap used`}"><span class="pix">Swap</span><b>${g.swap.na ? 'n/a' : g.swap.pct + '%'}</b></div>
     <div class="${lvl(g.disk.level)}" title="${gbs(g.disk.freeBytes)} free on the data volume"><span class="pix">Disk</span><b>${gbs(g.disk.freeBytes)}</b></div>` : '';
 }
 
@@ -369,7 +369,7 @@ function renderToday() {
   const stats = `<div class="stats">
     <div class="stat ${running ? 'live' : ''}"><span class="pix">Running</span><span class="fig">${running}</span><small>${running ? `tools up${main && mainRunning ? `, ${mainRunning} of them ${esc(main.name)}` : ''}` : 'nothing running'}</small></div>
     <div class="stat ${attnItems.length ? 'warn' : ''}"><span class="pix">Needs you</span><span class="fig">${attnItems.length}</span><small>${esc(attnSummary())}</small></div>
-    <div class="stat click ${swapCls}" data-open="machine"><span class="pix">Swap</span><span class="fig">${g ? g.swap.pct + '%' : '?'}</span><small>${g ? `${gbs(g.ram.freeBytes)} of memory free` : 'no sample yet'}</small></div>
+    <div class="stat click ${swapCls}" data-open="machine"><span class="pix">Swap</span><span class="fig">${g ? (g.swap.na ? 'n/a' : g.swap.pct + '%') : '?'}</span><small>${g ? `${gbs(g.ram.freeBytes)} of memory free` : 'no sample yet'}</small></div>
     <div class="stat click ${diskCls}" data-open="machine"><span class="pix">Disk</span><span class="fig">${g ? gbs(g.disk.freeBytes) : '?'}</span><small>free on the data volume</small></div>
   </div>`;
   let mainCard = '';
@@ -524,7 +524,7 @@ function renderDrawerMeters() {
   const ramUsed = g.ram.freePct == null ? 0 : 100 - g.ram.freePct;
   const diskUsed = g.disk.totalBytes ? Math.round((1 - g.disk.freeBytes / g.disk.totalBytes) * 100) : 0;
   const b = (n, v, pct, l) => `<div class="big"><span class="bn">${n}</span><span class="mbar ${lvl(l)}"><i style="width:${Math.max(1, Math.min(100, pct))}%"></i></span><span class="bv">${v}</span></div>`;
-  el.innerHTML = b('RAM', gbs(g.ram.freeBytes) + ' free', ramUsed, g.ram.level) + b('Swap', `${g.swap.pct}% used`, g.swap.pct, g.swap.level) + b('Disk', gbs(g.disk.freeBytes) + ' free', diskUsed, g.disk.level)
+  el.innerHTML = b('RAM', gbs(g.ram.freeBytes) + ' free', ramUsed, g.ram.level) + b('Swap', g.swap.na ? 'n/a' : `${g.swap.pct}% used`, g.swap.pct, g.swap.level) + b('Disk', gbs(g.disk.freeBytes) + ' free', diskUsed, g.disk.level)
     + (g.java.length ? g.java.map(j => `<div class="row"><span class="kind">${esc(PKIND[j.kind] || j.kind)}</span><span class="grow"><div class="r2" title="${esc(j.cmd)}">${esc(j.cmd)}</div></span><span class="muted">${gbs(j.rssBytes)}</span></div>`).join('') : '<div class="dnote">No Java running.</div>')
     + (g.gradleLevel !== 'ok' ? `<div class="dnote warn">${g.gradleDaemons} Gradle daemons: more than two on 8 GB slows everything. The orphan list below can stop idle ones.</div>` : '');
 }

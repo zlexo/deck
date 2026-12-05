@@ -99,13 +99,15 @@ test('callCli: failures map to the kit\'s kinds', async () => {
   assert.equal(classifyCli('', null).kind, 'BadRequest');
 });
 
+// Prints its environment, a VAR=value line each (node, so it runs on Windows too).
+const ENV = [process.execPath, ['-e', "for (const [k, v] of Object.entries(process.env)) console.log(k + '=' + v)"]];
 test('run(): unset removes inherited variables, env still adds', async () => {
   process.env.DECK_TEST_GONE = 'secret';
   try {
-    const r = await run('/usr/bin/env', [], { env: { DECK_TEST_KEEP: '1' }, unset: ['DECK_TEST_GONE'] });
+    const r = await run(...ENV, { env: { DECK_TEST_KEEP: '1' }, unset: ['DECK_TEST_GONE'] });
     assert.match(r.stdout, /^DECK_TEST_KEEP=1$/m);
     assert.doesNotMatch(r.stdout, /DECK_TEST_GONE/);
-    assert.match((await run('/usr/bin/env', [])).stdout, /^DECK_TEST_GONE=secret$/m, 'only when asked');
+    assert.match((await run(...ENV)).stdout, /^DECK_TEST_GONE=secret$/m, 'only when asked');
   } finally { delete process.env.DECK_TEST_GONE; }
   assert.deepEqual(UNSET.slice().sort(), ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL']);
 });
@@ -226,11 +228,16 @@ test('status: the route and the CLI\'s state, nothing about the account', async 
 
 test('the newest claude on the PATH is used, each real file once, and a broken one is skipped', async () => {
   const dirs = ['a', 'b', 'c'].map(n => fs.mkdtempSync(path.join(tmp, `bin-${n}-`)));
-  for (const d of dirs.slice(0, 2)) { fs.writeFileSync(path.join(d, 'deck-test-cli'), '#!/bin/sh\n'); fs.chmodSync(path.join(d, 'deck-test-cli'), 0o755); }
-  fs.symlinkSync(path.join(dirs[0], 'deck-test-cli'), path.join(dirs[2], 'deck-test-cli'));
+  // The third folder reaches the first one's file through a link: a symlink to
+  // the file on macOS, a junction to the folder on Windows (a file symlink needs
+  // admin rights there, and a command needs an extension).
+  const exe = process.platform === 'win32' ? 'deck-test-cli.cmd' : 'deck-test-cli';
+  for (const d of dirs.slice(0, 2)) { fs.writeFileSync(path.join(d, exe), '#!/bin/sh\n'); fs.chmodSync(path.join(d, exe), 0o755); }
+  if (process.platform === 'win32') { fs.rmdirSync(dirs[2]); fs.symlinkSync(dirs[0], dirs[2], 'junction'); }
+  else fs.symlinkSync(path.join(dirs[0], exe), path.join(dirs[2], exe));
   const saved = process.env.PATH;
-  process.env.PATH = `${dirs[0]}:${dirs[2]}:${dirs[1]}:${saved}`;
-  try { assert.deepEqual(whichAll('deck-test-cli'), [path.join(dirs[0], 'deck-test-cli'), path.join(dirs[1], 'deck-test-cli')], 'the symlink is the same file'); }
+  process.env.PATH = [dirs[0], dirs[2], dirs[1], saved].join(path.delimiter);
+  try { assert.deepEqual(whichAll('deck-test-cli'), [path.join(dirs[0], exe), path.join(dirs[1], exe)], 'the symlink is the same file'); }
   finally { process.env.PATH = saved; }
 
   assert.deepEqual(parseVersion('2.1.205 (Claude Code)'), [2, 1, 205]);
@@ -250,7 +257,7 @@ test('cliStatus reports the version and where it is, with the home folder as ~',
   const runner = async () => ({ code: 0, stdout: JSON.stringify({ loggedIn: true, subscriptionType: 'max' }) });
   const s = await cliStatus({ runner, installed: () => true, newest: async () => ({ path: path.join(os.homedir(), '.local', 'bin', 'claude'), version: '2.1.205' }), now: NOW });
   assert.equal(s.version, '2.1.205');
-  assert.equal(s.path, '~/.local/bin/claude');
+  assert.equal(s.path, path.join('~', '.local', 'bin', 'claude'));
   resetCliStatus();
 });
 
