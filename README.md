@@ -82,7 +82,7 @@ recorded per commit, and project cards show the result.
 - Jobs can be limited to pull requests, to heads that change a path, or skipped
   by a label; a job's log drops lines that only show progress.
 
-![The CI page beside the rail: a green run of a Perdix pull request and an error on another repo, with how long each took](docs/media/ci.jpg)
+![The CI page beside the rail: green runs on one repo and a red one on another, with how long each took](docs/media/ci.jpg)
 
 ### Reviews and the merge gate
 
